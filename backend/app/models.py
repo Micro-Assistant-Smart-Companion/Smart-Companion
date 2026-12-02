@@ -109,9 +109,7 @@ class PrescriptionExtractionResponse(BaseModel):
     date: str = ""
     conditions: list[str] = []
     medicines: list[PrescriptionMedicineItem] = []
-    raw_ocr_text: Optional[str] = ""
     ocr_engine_used: str = "qwen/qwen3.8-27b"
-    tesseract_available: bool = False
     message: Optional[str] = ""
 
 

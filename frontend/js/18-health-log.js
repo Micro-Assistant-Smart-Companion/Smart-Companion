@@ -612,7 +612,7 @@ function hlReviewPrescription(data, refresh) {
               </label>
               <div style="display:flex;gap:6px;align-items:center">
                 ${page ? `<span class="hl2-tag">${hlEsc(page)}</span>` : ''}
-                ${isUnc ? `<span class="hl2-badge-warn" title="${hlEsc(uncR || 'Handwriting unclear')}">⚠️ Review</span>` : `<span class="hl2-badge-ok">✓ High confidence</span>`}
+                ${isUnc ? `<span class="hl2-badge-warn" title="${hlEsc(uncR || 'Handwriting unclear')}">⚠️ Review</span>` : `<span class="hl2-badge-ok">Looks clear, still check</span>`}
                 <button type="button" class="hl2-btn ghost small danger" data-del-med="${i}" title="Remove entry" aria-label="Remove medicine">✕</button>
               </div>
             </div>
@@ -979,7 +979,7 @@ function hlReviewMedicalReport(data, refresh) {
                 ${t.page_number ? `<span class="hl2-tag">P.${t.page_number}</span>` : '-'}
               </td>
               <td>
-                ${isUnc ? `<span class="hl2-badge-warn" title="${hlEsc(uncR || 'Uncertain')}">⚠️ Check</span>` : `<span class="hl2-badge-ok">✓ Ready</span>`}
+                ${isUnc ? `<span class="hl2-badge-warn" title="${hlEsc(uncR || 'Uncertain')}">⚠️ Check</span>` : `<span class="hl2-badge-ok">Please verify</span>`}
               </td>
               <td style="text-align:center">
                 <button type="button" class="hl2-btn ghost small danger" data-del-rep="${i}" title="Remove row" aria-label="Remove">✕</button>

@@ -8,7 +8,8 @@ and immediate escalation for potential emergencies.
 MEDICAL_SAFETY_RULES = (
     "MEDICAL SAFETY & ASSISTIVE SCOPE:\n"
     "- Smart Companion is an assistive prototype, NOT a medical device. It does not provide clinical diagnoses.\n"
-    "- Explain health terminology, metrics, and supplied lab readings in simple, accessible language.\n"
+    "- Explain health terminology in simple, accessible language. You may say what a lab test measures in plain words.\n"
+    "- Never say whether a reading is good, bad, high, low or abnormal, and never say what it means for this person. Leave that to their doctor.\n"
     "- Summarize ONLY the health records and readings (blood pressure, glucose, medication) explicitly provided in authorized context.\n"
     "- NEVER invent clinical values, past medical history, or medication instructions.\n"
     "- Avoid diagnosing any disease, syndrome, or medical condition.\n"

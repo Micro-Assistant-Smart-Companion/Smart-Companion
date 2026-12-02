@@ -9,7 +9,7 @@ Strictly scoped as an unconfirmed visual transcriber:
    - NEVER infers dosages, regimens, or indications.
    - Explicitly disclaims verifying medication authenticity or detecting counterfeit drugs.
    - Never automatically adds extracted items into the Health Log.
-4. Preserves in-memory caching to avoid redundant model calls for duplicate photos.
+4. Nothing is cached or stored: the photo and the result live only for the length of the request.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from __future__ import annotations
 import io
 import os
 import re
-import hashlib
 from typing import Dict, Any, Optional
 
 from PIL import Image
@@ -30,12 +29,8 @@ from app.image_preprocessing import (
     DocumentValidationError,
     DocumentProcessingError,
 )
-from app.ocr_comparison import check_tesseract_support, extract_text_tesseract
 
 VISION_MODEL = "qwen/qwen3.8-27b"
-
-# In-memory session cache: sha256(bytes) -> dict response
-_MEDICINE_PHOTO_CACHE: Dict[str, dict] = {}
 
 PACKAGING_SAFETY_DISCLAIMER = (
     "VISUAL PACKAGING IDENTIFICATION ONLY: This visual scan transcribes visible text printed on the "
@@ -50,7 +45,7 @@ def _clean_str(val: Any, limit: int = 150) -> str:
     return re.sub(r"\s+", " ", str(val or "")).strip()[:limit]
 
 
-def _sanitize_packaging_data(raw: Dict[str, Any], raw_ocr_text: str = "") -> Dict[str, Any]:
+def _sanitize_packaging_data(raw: Dict[str, Any]) -> Dict[str, Any]:
     """Sanitizes raw model output, enforces safety guardrails, and sets uncertainty status."""
     brand = _clean_str(raw.get("brand_name", ""))
     generic = _clean_str(raw.get("generic_name", ""))
@@ -59,7 +54,7 @@ def _sanitize_packaging_data(raw: Dict[str, Any], raw_ocr_text: str = "") -> Dic
     manufacturer = _clean_str(raw.get("manufacturer", ""))
     batch = _clean_str(raw.get("batch_number", ""))
     expiry = _clean_str(raw.get("expiry_date", ""))
-    raw_text = _clean_str(raw.get("raw_visible_text", "") or raw_ocr_text, limit=1000)
+    raw_text = _clean_str(raw.get("raw_visible_text", ""), limit=1000)
 
     is_uncertain = bool(raw.get("is_uncertain", False))
     uncertainty_reason = _clean_str(raw.get("uncertainty_reason", ""), limit=250)
@@ -101,7 +96,7 @@ def recognize_medicine_packaging(image_bytes: bytes) -> Dict[str, Any]:
     2. Applies orientation correction, deskewing, and CLAHE contrast enhancement
        to counter metallic foil blister reflections and camera glare.
     3. Invokes Groq vision model with strict non-prescription, non-advice system prompts.
-    4. Provides local OCR fallback if vision model is unavailable.
+    4. No local OCR fallback (Tesseract was removed: it needs a separate program installed).
     5. Returns sanitized JSON schema with safety disclaimers and uncertainty markers.
     """
     if not image_bytes:
@@ -133,11 +128,6 @@ def recognize_medicine_packaging(image_bytes: bytes) -> Dict[str, Any]:
             "disclaimer": PACKAGING_SAFETY_DISCLAIMER,
         }
 
-    # Check in-memory session cache
-    content_hash = hashlib.sha256(image_bytes).hexdigest()
-    if content_hash in _MEDICINE_PHOTO_CACHE:
-        return dict(_MEDICINE_PHOTO_CACHE[content_hash])
-
     # Preprocess image
     try:
         pil_img = Image.open(io.BytesIO(image_bytes))
@@ -161,7 +151,7 @@ def recognize_medicine_packaging(image_bytes: bytes) -> Dict[str, Any]:
 
     extracted_dict: Optional[Dict[str, Any]] = None
 
-    # Primary Route: Groq Vision Model (Qwen 27B)
+    # Groq vision model (Qwen 27B)
     try:
         completion = client.chat.completions.create(
             model=VISION_MODEL,
@@ -180,32 +170,10 @@ def recognize_medicine_packaging(image_bytes: bytes) -> Dict[str, Any]:
             timeout=30.0,
         )
         raw_content = completion.choices[0].message.content or ""
+        raw_content = re.sub(r"<think>.*?</think>", "", raw_content, flags=re.DOTALL)
         extracted_dict = extract_json(raw_content)
     except Exception as vision_err:
         print(f"[medicine_recognition] Vision model call failed: {vision_err}")
-
-    # Secondary Route: Tesseract OCR Fallback
-    if not extracted_dict:
-        try:
-            tess_ok, _ = check_tesseract_support()
-            if tess_ok:
-                print("[medicine_recognition] Attempting Tesseract OCR fallback on packaging photo...")
-                ocr_text, _ = extract_text_tesseract(prep_page.enhanced_image)
-                if ocr_text and len(ocr_text.strip().split()) >= 2:
-                    extracted_dict = {
-                        "brand_name": "",
-                        "generic_name": "",
-                        "strength": "",
-                        "formulation": "",
-                        "manufacturer": "",
-                        "batch_number": "",
-                        "expiry_date": "",
-                        "is_uncertain": True,
-                        "uncertainty_reason": "Read via local OCR fallback; brand and generic composition require manual check.",
-                        "raw_visible_text": ocr_text.strip(),
-                    }
-        except Exception as ocr_err:
-            print(f"[medicine_recognition] Tesseract fallback failed: {ocr_err}")
 
     if not extracted_dict:
         return {
@@ -214,6 +182,4 @@ def recognize_medicine_packaging(image_bytes: bytes) -> Dict[str, Any]:
             "disclaimer": PACKAGING_SAFETY_DISCLAIMER,
         }
 
-    result = _sanitize_packaging_data(extracted_dict)
-    _MEDICINE_PHOTO_CACHE[content_hash] = result
-    return result
+    return _sanitize_packaging_data(extracted_dict)

@@ -10,7 +10,6 @@ from app.image_preprocessing import (
     DocumentProcessingError,
     MAX_DOCUMENT_BYTES,
 )
-from app.ocr_comparison import check_tesseract_support, extract_text_tesseract
 
 VISION_MODEL = "qwen/qwen3.8-27b"
 MAX_PAGES = 3
@@ -100,15 +99,12 @@ def _sanitize(parsed: dict) -> dict:
             seen.add(key)
             medicines.append(item)
 
-    tess_available, _ = check_tesseract_support()
     return {
         "conditions": conditions[:10],
         "medicines": medicines[:25],
         "doctor": _clean(parsed.get("doctor"), 60),
         "date": _clean(parsed.get("date"), 30),
-        "raw_ocr_text": _clean(parsed.get("raw_ocr_text"), 2000),
         "ocr_engine_used": VISION_MODEL,
-        "tesseract_available": tess_available,
     }
 
 

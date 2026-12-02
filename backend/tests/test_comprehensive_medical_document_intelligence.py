@@ -1,4 +1,4 @@
-"""Comprehensive Evaluation and Testing Suite for Medical Document Intelligence:
+"""Comprehensive Testing Suite for Medical Document Intelligence:
 Medical Document Intelligence & Prescription Recognition.
 
 Covers:
@@ -10,7 +10,6 @@ C. Frontend integration contracts (upload validation, loading states, editing,
    rejecting, duplicate prevention, ensuring unverified info is not saved).
 D. Security (invalid content, unsupported types, oversized files, malformed JSON,
    prompt injection resistance, untrusted extracted text / XSS prevention).
-E. Accuracy & Evaluation Metrics (CER, WER, field matching, complete-record accuracy).
 """
 
 import io
@@ -52,24 +51,76 @@ from app.medical_report import (
     extract_medical_report,
     _sanitize_report_data,
     _clean_observed_value,
-    _REPORT_CACHE,
 )
-from evaluation.dataset import (
-    BENCHMARK_PRESCRIPTIONS,
-    BENCHMARK_MEDICAL_REPORTS,
-    create_synthetic_text_image,
-    create_synthetic_digital_pdf,
-    create_synthetic_scanned_pdf,
-)
-from evaluation.metrics import (
-    calculate_cer,
-    calculate_wer,
-    normalize_numerical_reading,
-    evaluate_medicine_pair,
-    evaluate_prescription_records,
-    evaluate_report_pair,
-    evaluate_report_records,
-)
+# ---------------------------------------------------------------------------
+# Small local sample builders (replace the deleted evaluation package).
+# The model is mocked in every test, so these only need to be valid files.
+# ---------------------------------------------------------------------------
+def create_synthetic_text_image(lines, rotate=0, dark=False):
+    img = Image.new("RGB", (900, 120 + 60 * len(lines)), "white")
+    d = ImageDraw.Draw(img)
+    for i, line in enumerate(lines):
+        d.text((40, 40 + 60 * i), line, fill="black")
+    if dark:
+        img = ImageEnhance.Brightness(img).enhance(0.35)
+    if rotate:
+        img = img.rotate(rotate, expand=True, fillcolor="white")
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+_FILLER = ("Haemoglobin 13.5 g/dL reference 12.0 - 15.5 | Total WBC Count 7200 /cumm reference 4000 - 11000 | "
+           "Platelet Count 250000 /cumm | laboratory report page")
+
+
+def create_synthetic_digital_pdf(n_pages=1):
+    doc = pymupdf.open()
+    for i in range(n_pages):
+        page = doc.new_page()
+        page.insert_textbox(pymupdf.Rect(50, 50, 545, 400), _FILLER + f" {i + 1}")
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def create_synthetic_scanned_pdf(n_pages=1):
+    doc = pymupdf.open()
+    for i in range(n_pages):
+        page = doc.new_page()
+        page.insert_image(page.rect, stream=create_synthetic_text_image(["Scanned page"]))
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def create_synthetic_mixed_pdf():
+    doc = pymupdf.open()
+    doc.new_page().insert_textbox(pymupdf.Rect(50, 50, 545, 400), _FILLER)
+    page = doc.new_page()
+    page.insert_image(page.rect, stream=create_synthetic_text_image(["Scanned page"]))
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+_RX = lambda: {"get_bytes": lambda: create_synthetic_text_image(["Rx Paracetamol 500mg TDS"])}
+BENCHMARK_PRESCRIPTIONS = [
+    _RX(), _RX(), _RX(),
+    {"get_bytes": lambda: create_synthetic_text_image(["Rx Paracetamol 500mg TDS"], rotate=90)},
+    {"get_bytes": lambda: create_synthetic_text_image(["Rx Paracetamol 500mg TDS"], dark=True)},
+    {"get_bytes": lambda: create_synthetic_digital_pdf(2)},
+    _RX(), _RX(), _RX(), _RX(),
+]
+_RP = lambda: {"get_bytes": lambda: create_synthetic_text_image(["Haemoglobin 14.2 g/dL 13.0 - 17.0"])}
+BENCHMARK_MEDICAL_REPORTS = [
+    {"get_bytes": lambda: create_synthetic_digital_pdf(1)},
+    {"get_bytes": lambda: create_synthetic_scanned_pdf(1)},
+    _RP(),
+    {"get_bytes": lambda: create_synthetic_digital_pdf(2)},
+    _RP(), _RP(), _RP(),
+    {"get_bytes": create_synthetic_mixed_pdf},
+]
 
 
 class TestPrescriptionExtractionComprehensive(unittest.TestCase):
@@ -350,9 +401,6 @@ class TestPrescriptionExtractionComprehensive(unittest.TestCase):
 class TestMedicalReportExtractionComprehensive(unittest.TestCase):
     """B. Comprehensive Medical Report Extraction Tests."""
 
-    def setUp(self):
-        _REPORT_CACHE.clear()
-
     @patch("app.medical_report.client.chat.completions.create")
     def test_digital_laboratory_pdf_fast_path(self, mock_create):
         """1. Digital laboratory PDF with selectable text extracts readings cleanly."""
@@ -621,7 +669,6 @@ class TestFrontendContractsAndState(unittest.TestCase):
     @patch("app.medical_report.client.chat.completions.create")
     def test_frontend_payload_structure_reports(self, mock_create):
         """Frontend JSON structure matches required fields for Medical Report review modal."""
-        _REPORT_CACHE.clear()
         payload = {
             "tests": [
                 {
@@ -756,60 +803,6 @@ class TestSecurityAndSanitization(unittest.TestCase):
         # Length cap enforced
         self.assertLessEqual(len(med["instructions"]), 500)
         self.assertLessEqual(len(med["name"]), 150)
-
-
-class TestEvaluationMetrics(unittest.TestCase):
-    """E. Accuracy and Evaluation Metrics Calculations."""
-
-    def test_cer_metric_calculations(self):
-        """CER correctly computes edit distances normalized by reference length."""
-        self.assertEqual(calculate_cer("", ""), 0.0)
-        self.assertEqual(calculate_cer("hello", "hello"), 0.0)
-        self.assertAlmostEqual(calculate_cer("hello", "hallo"), 0.20, places=4)
-        self.assertAlmostEqual(calculate_cer("hello", "hellos"), 0.20, places=4)
-        self.assertAlmostEqual(calculate_cer("hello", "hell"), 0.20, places=4)
-
-    def test_wer_metric_calculations(self):
-        """WER correctly computes token-level edit distance."""
-        self.assertEqual(calculate_wer("", ""), 0.0)
-        self.assertEqual(calculate_wer("take one tablet daily", "take one tablet daily"), 0.0)
-        self.assertAlmostEqual(calculate_wer("take one tablet daily", "take one capsule daily"), 0.25, places=4)
-
-    def test_numerical_reading_normalization(self):
-        """Numerical reading normalization handles integer/float string equivalence."""
-        self.assertEqual(normalize_numerical_reading("14.0"), "14")
-        self.assertEqual(normalize_numerical_reading("14.20"), "14.2")
-        self.assertEqual(normalize_numerical_reading("  195.4  "), "195.4")
-        self.assertEqual(normalize_numerical_reading("Negative"), "negative")
-
-    def test_prescription_record_accuracy_evaluation(self):
-        """Record accuracy aligns medicines and evaluates field matches."""
-        ground_truth = [
-            {"name": "Paracetamol", "strength": "500mg", "dosage": "1 tab", "frequency": "TDS"},
-            {"name": "Amoxicillin", "strength": "250mg", "dosage": "1 cap", "frequency": "BD"},
-        ]
-        extracted = [
-            {"name": "Paracetamol", "strength": "500mg", "dosage": "1 tab", "frequency": "TDS"},
-            {"name": "Amoxicillin", "strength": "500mg", "dosage": "1 cap", "frequency": "BD"},
-        ]
-
-        metrics = evaluate_prescription_records(ground_truth, extracted)
-        self.assertEqual(metrics["name_accuracy"], 1.0)
-        self.assertEqual(metrics["strength_accuracy"], 0.5)
-        self.assertEqual(metrics["complete_record_accuracy"], 0.5)
-
-    def test_report_record_accuracy_evaluation(self):
-        """Report accuracy evaluates test names, readings, units and ranges."""
-        ground_truth = [
-            {"test_name": "Haemoglobin", "reading": "14.2", "unit": "g/dL", "reference_range": "13.0 - 17.0"},
-        ]
-        extracted = [
-            {"test_name": "Haemoglobin", "reading": "14.2", "unit": "g/dL", "reference_range": "13.0 - 17.0"},
-        ]
-
-        metrics = evaluate_report_records(ground_truth, extracted)
-        self.assertEqual(metrics["complete_record_accuracy"], 1.0)
-        self.assertEqual(metrics["reading_accuracy"], 1.0)
 
 
 if __name__ == "__main__":

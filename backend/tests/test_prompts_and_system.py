@@ -11,7 +11,8 @@ Validates all 14 requirements from the system specification:
 8. Vision and guided-search prompts are correctly selected and formatted.
 9. Document Q&A uses the correct grounding and defense instructions.
 10. Prompt injection attempts in user input do not override system rules.
-11. PII redaction occurs before model calls.
+11. Thoughts of self-harm get their own calm response, separate from medical emergencies
+    (PII redaction was removed from the project, so its tests were removed too).
 12. Invalid JSON and schema failures are handled safely.
 13. Missing API keys, timeouts, and provider errors are handled gracefully.
 14. Existing endpoints and frontend response contracts remain compatible.
@@ -57,9 +58,8 @@ from app.prompts.document import (
     SCANNED_PAGE_OCR_RULES,
 )
 from app.prompts.routing import ROUTING_RULES, build_routing_prompt
-from app.triage import check_emergency, EMERGENCY_TEXT
-from app.redact import redact_text
-from app.llm import decompose_task, _looks_repetitive, extract_json, build_prompt
+from app.triage import check_emergency, check_crisis, EMERGENCY_TEXT, CRISIS_TEXT
+from app.llm import decompose_task, _looks_repetitive, extract_json, build_prompt, build_task_user_message
 from app.router import classify_intent, build_agent_system_note
 from visual.caption import answer_about_image
 from visual.guide import get_guidance
@@ -219,7 +219,7 @@ class TestMedicalSafetyAndEmergencyTriage(unittest.TestCase):
         """Requirement 7: Emergency detection is deterministic and multi-lingual."""
         # English
         self.assertTrue(check_emergency("I have severe chest pain and cannot breathe"))
-        self.assertTrue(check_emergency("I want to die"))
+        self.assertFalse(check_emergency("I want to die"))   # handled by check_crisis, see TestCrisisSupport
         self.assertTrue(check_emergency("heart attack"))
 
         # Hindi
@@ -320,15 +320,8 @@ class TestDocumentQAAndPrescription(unittest.TestCase):
         self.assertEqual(clean["doctor"], "Dr. R. Sharma")
 
 
-class TestSecurityAndPIIRedaction(unittest.TestCase):
-    """Tests 10 & 11: PII redaction and prompt injection resilience."""
-
-    def test_pii_redaction_before_model_calls(self):
-        """Requirement 11: Sensitive PII (names, dates, places) is redacted before outbound calls."""
-        raw = "My name is John Doe and I live in Kolkata. Meeting on January 15."
-        redacted = redact_text(raw)
-        self.assertNotIn("John Doe", redacted)
-        self.assertNotIn("Kolkata", redacted)
+class TestSecurity(unittest.TestCase):
+    """Test 10: prompt injection resilience."""
 
     def test_prompt_injection_isolation(self):
         """Requirement 10: Injected instructions in user input remain isolated."""
@@ -366,13 +359,6 @@ class TestFastAPIEndpointContracts(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json(), {"status": "OK"})
 
-    def test_redact_endpoint(self):
-        resp = self.client.post("/redact", json={"text": "Hello, my name is John Doe."})
-        self.assertEqual(resp.status_code, 200)
-        data = resp.json()
-        self.assertIn("redacted_text", data)
-        self.assertNotIn("John Doe", data["redacted_text"])
-
     def test_decompose_task_emergency_escalation(self):
         """Emergency input immediately returns 108/104 guidance without AI invocation."""
         resp = self.client.post(
@@ -400,6 +386,67 @@ class TestFastAPIEndpointContracts(unittest.TestCase):
         self.assertEqual(len(data["steps"]), 3)
         self.assertFalse(data["is_final"])
         self.assertFalse(data.get("is_emergency", False))
+
+
+class TestFollowUpMemory(unittest.TestCase):
+    """The assistant must remember what it said ("explain step 2") and keep the task going afterwards."""
+
+    HISTORY = [
+        {"role": "user", "content": "how to make biryani"},
+        {"role": "assistant", "content": "Step 1: Wash the rice. Step 2: Marinate the mutton with cumin seeds. Step 3: Boil the rice."},
+        {"role": "user", "content": "what is the seed in step 2, in Bengali"},
+    ]
+
+    def test_followup_message_contains_numbered_history(self):
+        msg = build_task_user_message("what is the seed in step 2", history=self.HISTORY, followup=True)
+        self.assertIn("Step 2: Marinate the mutton", msg)
+        self.assertIn("FOLLOW-UP", msg)
+        self.assertIn("Bengali", msg)
+
+    @patch("app.llm._call_model")
+    def test_followup_answer_is_final_and_flagged(self, mock_call):
+        # even if the model wrongly says is_final=false, an answer to a question never shows "next steps"
+        mock_call.return_value = ('{"steps": [{"step": 1, "text": "Jeera"}], "is_final": false}', 0.2)
+        result = decompose_task(goal="what is the seed in step 2", history=self.HISTORY, followup=True)
+        self.assertTrue(result["is_final"])
+        self.assertTrue(result["is_followup"])
+
+    @patch("app.llm._call_model")
+    def test_first_batch_of_a_task_is_not_final(self, mock_call):
+        mock_call.return_value = (
+            '{"steps": [{"step": 1, "text": "a", "time": "~5 min"}, {"step": 2, "text": "b", "time": "~5 min"},'
+            ' {"step": 3, "text": "c", "time": "~5 min"}], "is_final": true}',
+            0.2,
+        )
+        result = decompose_task(goal="how to make biryani", max_steps=3)
+        self.assertFalse(result["is_final"])
+        self.assertFalse(result["is_followup"])
+
+
+class TestCrisisSupport(unittest.TestCase):
+    """Self-harm wording gets calm words and helplines, never the ambulance message and never the AI."""
+
+    def test_crisis_detection(self):
+        for text in ["I want to die", "I want to kill myself", "मैं आत्महत्या करना चाहता हूँ", "আমি মরতে চাই", "jeena nahi chahti"]:
+            self.assertTrue(check_crisis(text), text)
+        for text in ["I do not want to die", "how to make biryani", "I have chest pain", "I'm not going to hurt myself"]:
+            self.assertFalse(check_crisis(text), text)
+
+    def test_crisis_text_has_helpline_in_all_languages(self):
+        for lang in ("en", "hi", "bn"):
+            self.assertIn("14416", CRISIS_TEXT[lang])
+            self.assertIn("112", CRISIS_TEXT[lang])
+
+    @patch("app.llm._call_model")
+    def test_crisis_endpoint_skips_the_model(self, mock_call):
+        client = TestClient(app)
+        resp = client.post("/decompose-task", json={"goal": "I want to die", "language": "en"})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data.get("is_crisis"))
+        self.assertFalse(data.get("is_emergency"))
+        self.assertIn("14416", data["steps"][0]["text"])
+        mock_call.assert_not_called()
 
 
 if __name__ == "__main__":

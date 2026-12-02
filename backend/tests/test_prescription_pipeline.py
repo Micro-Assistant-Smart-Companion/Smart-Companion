@@ -5,7 +5,6 @@ Tests all prescription intelligence requirements:
    duration, instructions, confidence, is_uncertain, raw_text, is_verified.
 2. Clinical safety rules: zero hallucination of unwritten fields, preserving uncertainty.
 3. Metadata handling: doctor name, prescription date, explicitly written conditions.
-4. Tesseract OCR evaluation & capability detection (graceful fallback without binary).
 5. Robust error handling: malformed JSON, API rate limits, empty/non-medical documents.
 6. Mocked vision-language model responses: runs 100% offline without requiring a real Groq API key.
 7. Backward compatibility for existing Health Log consumers (dose, notes).
@@ -28,7 +27,6 @@ os.environ.setdefault("GROQ_API_KEY", "gsk_test_placeholder_key")
 
 from app.prescription import extract_prescription, _sanitize, _clean
 from app.models import PrescriptionMedicineItem, PrescriptionExtractionResponse
-from app.ocr_comparison import check_tesseract_support, calculate_cer, calculate_wer
 
 
 def _create_sample_png() -> bytes:
@@ -319,38 +317,6 @@ class TestMockedModelPrescriptionExtraction(unittest.TestCase):
 
         self.assertFalse(result["ok"])
         self.assertIn("couldn't read the prescription right now", result["message"].lower())
-
-
-class TestTesseractAndMetricsEvaluation(unittest.TestCase):
-    """Tests the OCR comparison metrics and Tesseract dynamic environment probing."""
-
-    def test_tesseract_support_check_does_not_crash(self):
-        """Verifies environment probe returns a clean tuple and never raises."""
-        available, msg = check_tesseract_support()
-        self.assertIsInstance(available, bool)
-        self.assertIsInstance(msg, str)
-
-    def test_cer_calculation_exact_match(self):
-        cer = calculate_cer("Paracetamol 500mg", "Paracetamol 500mg")
-        self.assertEqual(cer, 0.0)
-
-    def test_cer_calculation_substitutions_and_deletions(self):
-        # 1 character changed ('mg' -> 'ml')
-        cer = calculate_cer("Paracetamol 500mg", "Paracetamol 500ml")
-        self.assertAlmostEqual(cer, 1 / 17, places=3)
-
-        # Empty reference
-        self.assertEqual(calculate_cer("", ""), 0.0)
-        self.assertEqual(calculate_cer("", "Text"), 1.0)
-
-    def test_wer_calculation(self):
-        # 1 word substituted out of 3
-        wer = calculate_wer("Take with water", "Take with milk")
-        self.assertAlmostEqual(wer, 1 / 3, places=3)
-
-        # Exact match
-        wer_exact = calculate_wer("Take with water", "Take with water")
-        self.assertEqual(wer_exact, 0.0)
 
 
 if __name__ == "__main__":

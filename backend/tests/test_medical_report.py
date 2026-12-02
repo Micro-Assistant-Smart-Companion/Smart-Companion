@@ -30,7 +30,6 @@ from app.medical_report import (
     extract_medical_report,
     _sanitize_report_data,
     _clean_observed_value,
-    _REPORT_CACHE,
 )
 from app.models import MedicalReportTestItem, MedicalReportExtractionResponse
 
@@ -176,9 +175,6 @@ class TestValueDistinctionAndSanitization(unittest.TestCase):
 class TestMockedReportExtraction(unittest.TestCase):
     """Tests the extract_medical_report pipeline with mocked model responses."""
 
-    def setUp(self):
-        _REPORT_CACHE.clear()
-
     @patch("app.medical_report.client.chat.completions.create")
     def test_extract_digital_pdf_report(self, mock_create):
         mock_response = MagicMock()
@@ -304,28 +300,6 @@ class TestMockedReportExtraction(unittest.TestCase):
         self.assertEqual(result["lab_name"], "Dr Lal PathLabs")
         self.assertEqual(len(result["tests"]), 1)
         self.assertEqual(result["tests"][0]["test_name"], "Serum Creatinine")
-
-    @patch("app.medical_report.client.chat.completions.create")
-    def test_in_memory_caching_avoids_duplicate_calls(self, mock_create):
-        """Identical document bytes should be served from memory cache without second LLM invocation."""
-        mock_response = MagicMock()
-        mock_response.choices = [
-            MagicMock(
-                message=MagicMock(
-                    content='{"lab_name": "Test Lab", "tests": [{"test_name": "Hb", "observed_value": "14"}]}'
-                )
-            )
-        ]
-        mock_create.return_value = mock_response
-
-        img_bytes = _create_sample_png()
-        res1 = extract_medical_report(img_bytes)
-        self.assertEqual(mock_create.call_count, 1)
-
-        # Second call with same data
-        res2 = extract_medical_report(img_bytes)
-        self.assertEqual(mock_create.call_count, 1)  # NOT incremented
-        self.assertEqual(res1, res2)
 
     def test_extract_empty_and_corrupt_files(self):
         res_empty = extract_medical_report(b"")

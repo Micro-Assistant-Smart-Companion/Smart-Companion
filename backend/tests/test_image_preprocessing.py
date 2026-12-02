@@ -235,7 +235,7 @@ class TestPreprocessDocumentPipeline(unittest.TestCase):
         self.assertEqual(len(doc.pages), 2)
         self.assertEqual(doc.pages[0].page_number, 1)
         self.assertEqual(doc.pages[1].page_number, 2)
-        self.assertTrue(len(doc.all_base64), 2)
+        self.assertEqual(len(doc.all_base64), 2)
 
     def test_preprocess_invalid_raises_validation_error(self):
         with self.assertRaises(DocumentValidationError):

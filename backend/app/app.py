@@ -24,7 +24,6 @@ from app.models import (
     DocumentUploadResponse, DocumentQuestionRequest, DocumentAnswerResponse, NearbyRequest
 )
 # pyrefly: ignore [missing-import]
-# pyrefly: ignore [missing-import]
 from app.llm import decompose_task
 from visual.ip_camera import IPCameraStream
 from speech_to_text.speech import transcribe_detect
@@ -182,33 +181,32 @@ def tts(input: TTSInput):
         return Response(status_code=503, content="Voice not available")
 
 
+# plain "def": these calls take 10-30 seconds, so FastAPI runs them in a worker thread and the rest of the app
+# (health check, camera stream, voice) keeps answering while a document is being read
 @app.post("/extract-prescription")
-async def extract_prescription_endpoint(file: UploadFile = File(...)):
-    data = await file.read()
-    return extract_prescription(data)
+def extract_prescription_endpoint(file: UploadFile = File(...)):
+    return extract_prescription(file.file.read())
 
 
 @app.post("/extract-medical-report")
-async def extract_medical_report_endpoint(file: UploadFile = File(...)):
-    data = await file.read()
-    return extract_medical_report(data)
+def extract_medical_report_endpoint(file: UploadFile = File(...)):
+    return extract_medical_report(file.file.read())
 
 
 @app.post("/recognize-medicine-photo")
-async def recognize_medicine_photo_endpoint(file: UploadFile = File(...)):
-    data = await file.read()
-    return recognize_medicine_packaging(data)
+def recognize_medicine_photo_endpoint(file: UploadFile = File(...)):
+    return recognize_medicine_packaging(file.file.read())
 
 
 @app.post("/detect-objects", response_model=DetectObjectsResponse)
-async def detect_objects(file: UploadFile = File(...)):
-    image_bytes = await file.read()
+def detect_objects(file: UploadFile = File(...)):
+    image_bytes = file.file.read()
     summary = detect_objects_summary(image_bytes)
     return {"summary": summary}
 
 @app.post("/caption-image", response_model=CaptionResponse)
-async def caption_image(file: UploadFile = File(...), question: str = Form(...), history: str = Form(default="[]")):
-    image_bytes = await file.read()
+def caption_image(file: UploadFile = File(...), question: str = Form(...), history: str = Form(default="[]")):
+    image_bytes = file.file.read()
     safe_question = question
     try:
         history_list = json.loads(history)
@@ -217,16 +215,16 @@ async def caption_image(file: UploadFile = File(...), question: str = Form(...),
     return answer_about_image(image_bytes, safe_question, history_list)
 
 @app.post("/guide-search", response_model=GuidanceResponse)
-async def guide_search(file: UploadFile = File(...), target: str = Form(...)):
-    image_bytes = await file.read()
+def guide_search(file: UploadFile = File(...), target: str = Form(...)):
+    image_bytes = file.file.read()
     safe_target = target
     return get_guidance(image_bytes, safe_target)
 
 # --- IP Camera Endpoints integrated with frontend settings ---
 
 @app.post("/upload-document", response_model=DocumentUploadResponse)
-async def upload_document(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
-    file_bytes = await file.read()
+def upload_document(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
+    file_bytes = file.file.read()
     page_texts, page_count = extract_pages(file_bytes)
     result = store_document(file.filename, file_bytes, page_texts)
     result["page_count"] = page_count

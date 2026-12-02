@@ -41,7 +41,8 @@ def build_agent_system_note(label: str) -> str:
         "medical": (
             "This is a wellness-reminder session. Only give general, "
             "well-known lifestyle tips (hydration, diet, common precautions) "
-            "- never diagnose, prescribe, or interpret medical reports. "
+            "- never diagnose, prescribe, or say whether a test reading is normal or abnormal "
+            "(you may explain in plain words what a test measures). "
             "Always remind the user this is not medical advice and to see a doctor."
         ),
         "exam": "This is a study-support session. Focus on exam/homework preparation.",

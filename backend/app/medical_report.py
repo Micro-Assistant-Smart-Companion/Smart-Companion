@@ -11,7 +11,7 @@ Enforces strict medical guardrails:
 - Does NOT calculate or classify abnormality status.
 - Strictly distinguishes missing/unreadable values from genuine numerical zeroes (e.g. '0', '0.0', 'Nil').
 - Marks all results as unverified AI extractions requiring clinical review.
-- In-memory lifecycle caching: prevents redundant vision model calls for duplicate requests.
+- Nothing is cached or stored: the report only lives in memory for the length of the request.
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ from __future__ import annotations
 import io
 import os
 import re
-import hashlib
 from typing import Dict, List, Optional, Tuple, Any
 
 from PIL import Image
@@ -41,14 +40,10 @@ from app.image_preprocessing import (
     DocumentProcessingError,
     MAX_DOCUMENT_BYTES,
 )
-from app.models import MedicalReportTestItem, MedicalReportExtractionResponse
 
 VISION_MODEL = "qwen/qwen3.8-27b"
 MAX_REPORT_PAGES = 10
 MIN_DIGITAL_WORDS_PER_PAGE = 15
-
-# In-memory session cache: sha256(bytes) -> MedicalReportExtractionResponse
-_REPORT_CACHE: Dict[str, dict] = {}
 
 
 def _clean(val: Any, limit: int = 100) -> str:
@@ -200,11 +195,6 @@ def extract_medical_report(data: bytes) -> dict:
             "tests": [],
         }
 
-    # In-memory document hash check to avoid redundant API spend
-    doc_hash = hashlib.sha256(data).hexdigest()
-    if doc_hash in _REPORT_CACHE:
-        return _REPORT_CACHE[doc_hash]
-
     is_valid, fmt, err_msg = validate_document_bytes(data)
     if not is_valid:
         return {"ok": False, "message": err_msg, "tests": []}
@@ -213,6 +203,7 @@ def extract_medical_report(data: bytes) -> dict:
     total_pages = 1
     digital_pages_count = 0
     scanned_pages_count = 0
+    pdf_pages = 1
 
     try:
         if fmt == "pdf":
@@ -220,7 +211,8 @@ def extract_medical_report(data: bytes) -> dict:
                 return {"ok": False, "message": "PDF engine (PyMuPDF) not available on server.", "tests": []}
 
             with fitz.open(stream=data, filetype="pdf") as doc:
-                total_pages = min(len(doc), MAX_REPORT_PAGES)
+                pdf_pages = len(doc)
+                total_pages = min(pdf_pages, MAX_REPORT_PAGES)
                 for idx in range(total_pages):
                     page = doc[idx]
                     page_num = idx + 1
@@ -247,7 +239,8 @@ def extract_medical_report(data: bytes) -> dict:
                         combined_parsed["report_date"] = page_parsed["report_date"]
 
                     # Append tests
-                    for t in page_parsed.get("tests", []):
+                    page_tests = page_parsed.get("tests")
+                    for t in page_tests if isinstance(page_tests, list) else []:
                         if isinstance(t, dict):
                             t["page_number"] = page_num
                             combined_parsed["tests"].append(t)
@@ -275,16 +268,14 @@ def extract_medical_report(data: bytes) -> dict:
         scanned_count=scanned_pages_count,
     )
 
+    if pdf_pages > MAX_REPORT_PAGES:
+        out["message"] = f"Only the first {MAX_REPORT_PAGES} pages were read."
+
     if not out["tests"]:
         return {
             "ok": False,
             "message": "I couldn't find any lab test readings written in that document. Please ensure it is a clearly lit medical test report.",
             "tests": [],
         }
-
-    # Cache successful extraction in memory (max 30 items)
-    if len(_REPORT_CACHE) > 30:
-        _REPORT_CACHE.clear()
-    _REPORT_CACHE[doc_hash] = out
 
     return out
