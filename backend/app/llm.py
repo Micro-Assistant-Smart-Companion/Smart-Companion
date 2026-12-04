@@ -118,7 +118,11 @@ def build_task_user_message(
         )
     else:
         progress = (
-            f"Give the FIRST {max_steps} steps to start this goal. Do not summarize the whole task.\n"
+            f"First decide what the input is. If it is only a greeting, small talk, a question about you, "
+            f"something the user is telling you about their day or health, or a simple question that one or two "
+            f'sentences fully answer, reply with the CHAT REPLY shape from your instructions ("chat": true, one short '
+            f"friendly sentence, no steps, no time).\n"
+            f"Otherwise give the FIRST {max_steps} steps to start this goal. Do not summarize the whole task.\n"
             f'These are only the opening steps, so for a multi-stage task "is_final" MUST be false. '
             f'Use true only if the whole task is truly finished within these {max_steps} steps.'
         )
@@ -160,6 +164,16 @@ def build_prompt(
         followup=followup,
     )
     return f"{system_prompt}\n\n---\n\n{user_prompt}"
+
+
+def _normalize_chat_reply(parsed: Optional[dict]) -> Optional[dict]:
+    """Accept {"reply": "..."} / {"chat": true, "text": "..."} as well as the steps shape for a chat answer."""
+    if not isinstance(parsed, dict) or "steps" in parsed:
+        return parsed
+    reply = parsed.get("reply") or parsed.get("text") or parsed.get("answer")
+    if isinstance(reply, str) and reply.strip():
+        return {"steps": [{"step": 1, "text": reply.strip()}], "is_final": True, "chat": True}
+    return parsed
 
 
 class RateLimited(Exception):
@@ -246,7 +260,7 @@ def decompose_task(
             "was_error": True,
         }
 
-    parsed = extract_json(raw_text)
+    parsed = _normalize_chat_reply(extract_json(raw_text))
     print(f"[timing] LLM response took {elapsed:.2f}s (history_turns={len(history)}, completed_steps={len(completed_steps)})")
 
     if parsed is None or "steps" not in parsed:
@@ -266,7 +280,7 @@ def decompose_task(
             raw_text, elapsed = _call_model(clean_messages)
         except RateLimited:
             raw_text, elapsed = "", 0
-        parsed = extract_json(raw_text)
+        parsed = _normalize_chat_reply(extract_json(raw_text))
         print(f"[timing] Retry took {elapsed:.2f}s")
 
     if parsed is None or "steps" not in parsed or not isinstance(parsed.get("steps"), list):
@@ -277,6 +291,21 @@ def decompose_task(
         }
 
     steps = parsed.get("steps", [])
+
+    # A plain chat answer (greeting, "who are you", "my BP is 130/85 today"): one short line, no step cards,
+    # no "next steps" button, no Explore more. Only for a brand-new message, never in the middle of a task.
+    if parsed.get("chat") and not followup and not completed_steps and not parsed.get("was_error"):
+        text = ""
+        for s in steps:
+            if isinstance(s, dict) and str(s.get("text", "")).strip():
+                text = str(s["text"]).strip()
+                break
+            if isinstance(s, str) and s.strip():
+                text = s.strip()
+                break
+        if text:
+            return {"steps": [{"step": 1, "text": text}], "is_final": True, "is_chat": True}
+
     parsed["is_followup"] = bool(followup or parsed.get("followup"))
     if parsed["is_followup"]:
         parsed["is_final"] = True            # an answer to a question never shows the "next steps" button

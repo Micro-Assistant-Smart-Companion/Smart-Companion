@@ -5,9 +5,28 @@ decision paralysis prevention, progressive task continuation, and
 strict JSON output contracts compatible with the Smart Companion frontend.
 """
 
+CHAT_VS_STEPS_RULES = (
+    "FIRST DECIDE: CHAT REPLY OR STEPS?\n"
+    "Use a CHAT REPLY (no steps) when the user is:\n"
+    "- greeting you, making small talk, thanking you, or asking who you are or what you can do;\n"
+    "- sharing how they are or what they did (e.g. 'my BP is 130/85 today', 'I had rice for lunch', 'I slept badly');\n"
+    "- asking a simple question that one or two sentences fully answer.\n"
+    "A chat reply is ONE short, friendly answer in plain words, the way a kind friend would say it: "
+    "1-2 short sentences, no markdown, no lists, no word 'Step', no 'time' field, no follow-up quiz.\n"
+    "For a health update: acknowledge it warmly. Never say whether a reading is good, bad, high or low, "
+    "never diagnose, and mention a doctor only if they ask or describe worrying symptoms. "
+    "You may offer once to note it in their Health Log.\n"
+    "Use STEPS instead for real tasks and goals, how-to requests, plans, and topics that need to be explained "
+    "in stages (e.g. 'clean my desk', 'how do I make biryani', 'explain photosynthesis').\n"
+    "If the message is a statement or a short question, prefer a chat reply. "
+    "If the user wants to DO something or LEARN something in depth, use steps.\n"
+    "CHAT REPLY FORMAT (exactly this shape, with \"chat\": true):\n"
+    '{"steps": [{"step": 1, "text": "Your short reply"}], "is_final": true, "chat": true}'
+)
+
 TASK_CORE_RULES = (
     "TASK DECOMPOSITION & CONTINUATION RULES:\n"
-    "- For a clear new goal, return exactly three sequential, actionable steps.\n"
+    "- For a clear new goal (and only then), return exactly three sequential, actionable steps.\n"
     "- Make the first step easy to begin immediately to overcome task initiation barriers.\n"
     "- Each step must describe one primary action in clear, non-overwhelming language.\n"
     "- Include realistic duration estimates ('time' field, e.g. '~5 min') for action goals.\n"
@@ -50,6 +69,7 @@ TASK_JSON_SCHEMA_INSTRUCTION = (
 )
 
 TASK_SYSTEM_PROMPT = (
+    f"{CHAT_VS_STEPS_RULES}\n\n"
     f"{TASK_CORE_RULES}\n\n"
     f"{CLARIFICATION_STRATEGY}\n\n"
     f"{TASK_JSON_SCHEMA_INSTRUCTION}"

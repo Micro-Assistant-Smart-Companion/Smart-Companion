@@ -31,6 +31,7 @@ class TaskResponse(BaseModel):
     is_emergency: bool = False
     is_crisis: bool = False
     is_followup: bool = False
+    is_chat: bool = False         # a plain one-line chat answer: no step cards, no Explore more
 
 
 class TranscribeResponse(BaseModel):
