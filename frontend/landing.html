@@ -46,7 +46,7 @@ a{color:inherit}
   .nav,.foot{background:color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px)}
 }
 .brand{display:flex; align-items:center; gap:10px; font-family:var(--display); font-weight:800; font-size:1.2rem; text-decoration:none; letter-spacing:-.01em}
-.brand img{height:65px; width:auto; max-width:200px; display:block; object-fit:contain}
+.brand img{height:38px; width:auto; max-width:200px; display:block; object-fit:contain}
 .brand i{width:26px; height:26px; border-radius:50%; background:radial-gradient(circle at 32% 28%,var(--ball-a),var(--ball-b) 55%,var(--ball-c)); display:block}
 .nav ul{display:flex; gap:26px; list-style:none; margin:0; padding:0}
 .nav ul a{text-decoration:none; font-weight:500; color:var(--muted)}
@@ -59,10 +59,12 @@ a{color:inherit}
 .panel{border-radius:32px; padding:clamp(28px,5vw,64px); margin-top:18px}
 .panel.base{background:var(--panel-base)}
 .panel.soft{background:var(--panel-soft)}
-.panel.deep,.panel.forest,.panel.tomato,.panel.indigo{--ink:var(--deep-ink); --muted:var(--deep-muted); --line:var(--deep-line); --card:var(--deep-card); --focus:#FFD1E7; color:var(--deep-ink)}
+.panel.deep,.panel.forest,.panel.tomato,.panel.indigo,.panel.red,.panel.ink{--ink:var(--deep-ink); --muted:var(--deep-muted); --line:var(--deep-line); --card:var(--deep-card); --focus:#FFD1E7; color:var(--deep-ink)}
 .panel.deep{background:var(--deep)}
 .panel.forest{background:var(--forest)}
 .panel.indigo{background:#2B1D7A}
+.panel.ink{background:#14171A; --muted:#D9D2C0}
+.panel.red{background:#C93A1E; --muted:#FFE9DF; --focus:#FFF1C2}
 .panel.tomato{background:var(--tomato); --muted:#FFE9DF; --btn:#FFF8EC; --btn-ink:#1B1340}
 .panel.deep{--btn:#FFF8EC; --btn-ink:#1B1340}
 .panel.deep .btn.ghost,.panel.forest .btn.ghost{border-color:var(--deep-ink); color:var(--deep-ink)}
@@ -73,14 +75,16 @@ a{color:inherit}
   .panel.deep{background:color-mix(in srgb, var(--deep) 90%, transparent)}
   .panel.forest{background:color-mix(in srgb, var(--forest) 90%, transparent)}
   .panel.indigo{background:color-mix(in srgb, #2B1D7A 92%, transparent)}
+  .panel.red{background:color-mix(in srgb, #C93A1E 94%, transparent)}
+  .panel.ink{background:color-mix(in srgb, #14171A 74%, transparent)}
   .panel.tomato{background:color-mix(in srgb, var(--tomato) 92%, transparent)}
 }
 .tag{display:inline-block; font:600 .8rem var(--body); letter-spacing:.08em; text-transform:uppercase; padding:6px 14px; border:1.5px solid var(--line); border-radius:999px; margin-bottom:18px}
 h1,h2,h3{font-family:var(--display); letter-spacing:-.025em; line-height:1.04; margin:0; text-wrap:balance}
 h1{font-size:clamp(2.5rem,5.6vw,4.5rem); font-weight:800}
 .panel.soft .hl,.panel.base .hl{color:inherit; background:linear-gradient(transparent 62%, var(--gold) 62%); text-shadow:none; padding:0 .08em}
-.panel.deep .hl,.panel.tomato .hl{color:#1B1340; background:var(--gold); text-shadow:none; padding:0 .16em; border-radius:.2em; white-space:nowrap; -webkit-box-decoration-break:clone; box-decoration-break:clone}
-.hl{color:var(--gold); text-shadow:0 0 34px rgba(255,198,46,.38)}
+.panel.deep .hl,.panel.tomato .hl,.panel.red .hl{color:#1B1340; background:var(--gold); text-shadow:none; padding:0 .16em; border-radius:.2em; white-space:nowrap; -webkit-box-decoration-break:clone; box-decoration-break:clone}
+.hl{color:var(--gold); text-shadow:none}
 h2{font-size:clamp(2rem,4.4vw,3.4rem); font-weight:800}
 h3{font-size:1.35rem; font-weight:700; line-height:1.2}
 .lead{font-size:clamp(1.05rem,1.7vw,1.25rem); max-width:34em; margin:22px 0 30px; color:var(--muted)}
@@ -130,6 +134,35 @@ h3{font-size:1.35rem; font-weight:700; line-height:1.2}
 .person span{display:block; color:var(--muted); font-size:.95rem; margin-top:4px}
 .person .lead-tag{display:inline-block; margin-top:10px; font:600 .75rem var(--body); letter-spacing:.06em; text-transform:uppercase; padding:3px 10px; border-radius:999px; border:1.5px solid var(--line)}
 .uni{margin-top:22px; color:var(--muted)}
+
+.ico{display:grid; place-items:center; width:48px; height:48px; border-radius:14px; background:rgba(255,198,46,.16); color:var(--gold); margin-bottom:16px}
+.ico svg{width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round}
+.never{display:grid; grid-template-columns:48px 1fr; gap:4px 16px; align-items:start}
+.never .ico{background:rgba(200,27,104,.12); color:#C81B68; margin:0; grid-row:1 / span 2}
+/* extra content: three ways, check-before-you-trust, FAQ */
+.way{display:flex; flex-direction:column}
+.way .kick{font:600 .78rem var(--body); letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0 0 14px}
+.way p:not(.kick){flex:1}
+.panel.ink .chip,.panel.indigo .chip{background:rgba(255,255,255,.12)}
+.chip{display:block; margin-top:22px; padding:12px 16px; border-radius:16px; background:var(--panel-soft); font:500 .92rem var(--body); color:var(--ink)}
+.check{display:grid; grid-template-columns:1fr 1fr; gap:clamp(24px,4vw,56px); align-items:center}
+.sample{background:#14171A; color:#FBF4E4; border-radius:22px; padding:24px 26px}
+.sample .lbl{font:600 .78rem var(--body); letter-spacing:.08em; text-transform:uppercase; color:var(--gold); margin:0 0 12px}
+.sample ul{margin:0; padding:0; list-style:none; display:grid; gap:10px}
+.sample li{padding-left:18px; position:relative}
+.sample li::before{content:""; position:absolute; left:0; top:.6em; width:7px; height:7px; border-radius:50%; background:var(--gold)}
+.sample small{display:block; margin-top:14px; opacity:.7}
+.never{background:#F3E7CB; color:#1B1340; border-radius:22px; padding:22px 26px; margin-top:16px}
+.never h3{margin-bottom:6px}
+.never p{margin:0; color:#4F4870}
+.faq{margin-top:30px; max-width:52em}
+.faq details{border-bottom:1.5px solid var(--line); padding:4px 0}
+.faq summary{cursor:pointer; list-style:none; display:flex; justify-content:space-between; gap:16px; align-items:center; padding:18px 4px; font:700 1.15rem var(--display)}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+"; font:600 1.6rem var(--body); line-height:1; transition:transform .25s}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq details p{margin:0 4px 20px; color:var(--muted); max-width:42em}
+@media (max-width:900px){ .check{grid-template-columns:1fr} }
 
 /* closing */
 .closing{text-align:center}
@@ -186,7 +219,7 @@ h3{font-size:1.35rem; font-weight:700; line-height:1.2}
         </div>
       </div>
       <div>
-        <p class="hero-goal">You say: <b>"How to clean my desk"</b></p>
+        <p class="hero-goal">You say: <b>"Clean my desk"</b></p>
         <svg class="stairs" viewBox="0 0 660 420" role="img" aria-label="Three steps for the goal clean my desk: clear the surface, sort the papers, wipe it down. A ball climbs the steps one by one.">
           <g>
             <!-- step 1 -->
@@ -215,6 +248,16 @@ h3{font-size:1.35rem; font-weight:700; line-height:1.2}
             <circle cx="0" cy="0" r="26" fill="url(#bg1)"/>
           </g>
         </svg>
+      </div>
+    </section>
+
+    <section class="panel indigo" id="ways" aria-labelledby="h-ways">
+      <span class="tag">Built for real friction</span>
+      <h2 id="h-ways">One companion. <span class="hl">Three ways it helps.</span></h2>
+      <div class="cols">
+        <div class="card way"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></span><p class="kick">Neurodivergent support</p><h3>Breaks big tasks down</h3><p>A long to-do list can freeze you. Instead of listing twenty subtasks, it shows only the first three small moves, each with a time guess.</p><span class="chip">"Just clear the surface for 5 minutes."</span></div>
+        <div class="card way"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></span><p class="kick">Blind and low-vision users</p><h3>Works without a screen</h3><p>Speak your goal and hear the answer in English, Hindi or Bengali. It can describe what the camera sees, and you can cut in at any moment.</p><span class="chip">Hands-free · Interruptible · Spoken replies</span></div>
+        <div class="card way"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></svg></span><p class="kick">Daily health and medicines</p><h3>Keeps health notes tidy</h3><p>Write down blood pressure, sugar readings and symptoms in one place, set dose reminders after checking your prescription, and print a clean summary for your doctor.</p><span class="chip">Printable summary · Dose reminders</span></div>
       </div>
     </section>
 
@@ -248,7 +291,7 @@ h3{font-size:1.35rem; font-weight:700; line-height:1.2}
       </div>
     </section>
 
-    <section class="panel indigo" id="features" aria-labelledby="h-feat">
+    <section class="panel ink" id="features" aria-labelledby="h-feat">
       <div class="feat-wrap">
         <div>
           <span class="tag">What it does</span>
@@ -266,13 +309,44 @@ h3{font-size:1.35rem; font-weight:700; line-height:1.2}
       </div>
     </section>
 
+    <section class="panel red" id="check" aria-labelledby="h-check">
+      <div class="check">
+        <div>
+          <span class="tag">Check before you trust</span>
+          <h2 id="h-check">Nothing is saved until <span class="hl">you confirm</span>.</h2>
+          <p class="lead">Photograph a prescription or a lab report. Smart Companion copies what is written, you read every line, and only then are reminders set up.</p>
+        </div>
+        <div>
+          <div class="sample" role="img" aria-label="Example of text copied from a prescription for the person to confirm">
+            <p class="lbl">Copied for your confirmation</p>
+            <ul><li>Tab. Metformin 500 mg, 1 tablet after breakfast</li><li>Fasting blood sugar: 108 mg/dL</li></ul>
+            <small>Example only, not real data.</small>
+          </div>
+          <div class="never"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span><h3>What it never does</h3><p>It never says if a lab result is good or bad, never diagnoses, and never changes a dose.</p></div>
+        </div>
+      </div>
+    </section>
+
     <section class="panel forest" id="privacy" aria-labelledby="h-priv">
       <span class="tag">Privacy</span>
       <h2 id="h-priv">Your health notes <span class="hl">stay with you</span>.</h2>
       <div class="cols">
-        <div class="card"><h3>Stored on your device</h3><p>Health Log entries, profile and reminders live in your own browser, not in an account on our server.</p></div>
-        <div class="card"><h3>Read once, then dropped</h3><p>Photos and PDFs are sent to the AI service only to be read. Our server keeps nothing and does not save the files.</p></div>
-        <div class="card"><h3>Not a doctor</h3><p>It never diagnoses, never changes a dose and never says if a reading is high or low. For medical decisions, ask a doctor.</p></div>
+        <div class="card"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg></span><h3>Stored on your device</h3><p>Health Log entries, profile and reminders live in your own browser, not in an account on our server.</p></div>
+        <div class="card"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></span><h3>Read once, then dropped</h3><p>Photos and PDFs are sent to the AI service only to be read. Our server keeps nothing and does not save the files.</p></div>
+        <div class="card"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></svg></span><h3>Not a doctor</h3><p>It never diagnoses, never changes a dose and never says if a reading is high or low. For medical decisions, ask a doctor.</p></div>
+      </div>
+    </section>
+
+    <section class="panel base" id="faq" aria-labelledby="h-faq">
+      <span class="tag">Questions</span>
+      <h2 id="h-faq">Quick <span class="hl">answers</span>.</h2>
+      <div class="faq">
+        <details><summary>Does it replace a doctor?</summary><p>No. It never diagnoses, never changes a dose and never says whether a reading is high or low. For medical decisions, ask a doctor or a pharmacist.</p></details>
+        <details><summary>Where is my health data kept?</summary><p>Health Log entries, your profile and reminders stay in your own browser. Photos and PDFs are sent to the AI service only to be read, and our server does not keep them.</p></details>
+        <details><summary>Which languages does it understand?</summary><p>English, Hindi and Bengali, typed or spoken. It can read its answers aloud.</p></details>
+        <details><summary>What if my goal is too vague?</summary><p>It asks one short question first, then gives you the first three steps.</p></details>
+        <details><summary>What if I describe an emergency?</summary><p>It replies with calm words, emergency numbers (108, 104) and helplines, and does not guess with the AI.</p></details>
+        <details><summary>Can I interrupt it while it is speaking?</summary><p>Yes. You can cut in mid-sentence and it stops to listen.</p></details>
       </div>
     </section>
 
