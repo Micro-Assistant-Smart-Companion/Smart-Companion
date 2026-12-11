@@ -5,8 +5,12 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 from groq import Groq, RateLimitError
 from app.prompts.builder import build_system_prompt
+from app.prompts.base import BASE_SYSTEM_PROMPT
+from app.prompts import answer as P
+from app import intent, live
 
 from pathlib import Path
+from urllib.parse import quote_plus
 from dotenv import load_dotenv
 
 load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent / ".env")
@@ -119,9 +123,9 @@ def build_task_user_message(
     else:
         progress = (
             f"First decide what the input is. If it is only a greeting, small talk, a question about you, "
-            f"something the user is telling you about their day or health, or a simple question that one or two "
-            f'sentences fully answer, reply with the CHAT REPLY shape from your instructions ("chat": true, one short '
-            f"friendly sentence, no steps, no time).\n"
+            f"or something the user is telling you about their day or health, "
+            f'reply with the CHAT REPLY shape from your instructions ("chat": true, one or two short '
+            f"friendly sentences, no steps, no time).\n"
             f"Otherwise give the FIRST {max_steps} steps to start this goal. Do not summarize the whole task.\n"
             f'These are only the opening steps, so for a multi-stage task "is_final" MUST be false. '
             f'Use true only if the whole task is truly finished within these {max_steps} steps.'
@@ -176,11 +180,127 @@ def _normalize_chat_reply(parsed: Optional[dict]) -> Optional[dict]:
     return parsed
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Plain-text modes: chat, answer, live (web search), service (caretakers ...), hospitals, clarify
+# ---------------------------------------------------------------------------------------------------------------
+TEMPERATURE = {"chat": 0.85, "answer": 0.65, "service": 0.5}      # higher = more varied wording
+TOKENS = {"chat": 600, "answer": 1400, "service": 1100}           # the model "thinks" first, so leave room
+
+HOSPITAL_TEXT = {
+    "en": "I'll show hospitals near you. Please allow location access when your browser asks.",
+    "hi": "मैं आपके पास के अस्पताल दिखाता हूँ। जब ब्राउज़र लोकेशन माँगे तो अनुमति दे दीजिए।",
+    "bn": "আপনার কাছের হাসপাতালগুলো দেখাচ্ছি। ব্রাউজার লোকেশন চাইলে অনুমতি দিন।",
+}
+CLARIFY_TEXT = {
+    "en": "Which concept would you like me to explain? Type it and I'll keep it simple.",
+    "hi": "आप किस विषय को समझना चाहते हैं? उसे लिखिए, मैं आसान शब्दों में समझाऊँगा।",
+    "bn": "কোন বিষয়টি বুঝতে চান? লিখুন, আমি সহজ ভাষায় বুঝিয়ে দেব।",
+}
+BUSY_TEXT = "I'm getting a lot of requests right now. Please wait about 10 seconds and ask again."
+STUCK_TEXT = "Sorry, I got a bit stuck there - could you try asking that again?"
+
+
+def _plain_result(text: str, kind: str, followup: bool = False, handoff: bool = False,
+                  links: Optional[list] = None, action: str = "", was_error: bool = False) -> dict:
+    out = {
+        "steps": [{"step": 1, "text": text}],
+        "is_final": True,
+        "is_chat": True,
+        "is_followup": bool(followup),
+        "kind": kind,
+        "handoff": bool(handoff),
+        "links": links or [],
+        "action": action,
+    }
+    if was_error:
+        out["was_error"] = True
+    return out
+
+
+def _lang_line(language: str) -> str:
+    return f"LANGUAGE: write the whole reply in {P.LANG_NAMES.get(language, 'English')}. Keep names of people in English letters."
+
+
+def _system_for(kind: str, domain: str, language: str, session_note: str = "") -> str:
+    parts = [BASE_SYSTEM_PROMPT]
+    if kind == "chat":
+        parts.append(P.CHAT_PROMPT)
+    elif kind == "answer":
+        parts += [P.ANSWER_PROMPT, P.DOMAIN_STYLE.get(domain, P.DOMAIN_STYLE["general"])]
+    elif kind == "live":
+        parts.append(P.LIVE_PROMPT)
+    elif kind == "service":
+        parts += [P.SERVICE_PROMPT, P.DOMAIN_STYLE["patient"]]
+    if session_note and kind in ("answer", "chat"):
+        parts.append(f"SESSION NOTE: {session_note[:500]}")
+    parts.append(_lang_line(language))
+    return "\n\n".join(parts)
+
+
+def _user_for(goal: str, history: List[Dict[str, str]], continuing: bool) -> str:
+    prev = intent.last_assistant_text(history)
+    lines = []
+    if history:
+        lines.append("Conversation so far (newest last):\n" + _history_text(history, turns=6, per_turn=900, total=3000))
+    if prev:
+        opener = " ".join(prev.split()[:6])
+        lines.append(f'Your previous reply began with "{opener}". Begin this reply differently.')
+    if continuing:
+        lines.append("The user wants you to CONTINUE your last reply: add new, useful detail. Do not repeat what you already said.")
+    lines.append(f"User message: {goal}")
+    return "\n\n".join(lines)
+
+
+def _run_plain(kind: str, goal: str, domain: str, language: str, history: List[Dict[str, str]],
+               session_note: str, continuing: bool, followup: bool) -> dict:
+    """Chat, answer, live and service replies. Always returns a result, never raises."""
+    # ---- no AI needed
+    if kind == "hospitals":
+        return _plain_result(HOSPITAL_TEXT.get(language, HOSPITAL_TEXT["en"]), "hospitals", action="nearby_hospitals")
+    if kind == "clarify":
+        return {"steps": [{"step": 1, "text": CLARIFY_TEXT.get(language, CLARIFY_TEXT["en"]), "clarify": True}],
+                "is_final": False, "kind": "clarify"}
+
+    system = _system_for(kind, domain, language, session_note)
+    links: list = []
+
+    # ---- live facts: web search, with an honest fallback
+    if kind == "live":
+        text = live.live_answer(client, system, goal)
+        if text:
+            return _plain_result(text, "live", handoff=True)
+        fallback = ("I can't look up live information right now, so I won't guess a figure. "
+                    "A bigger assistant with web access can check it for you.")
+        return _plain_result(fallback, "live", handoff=True, links=[{
+            "title": "Search the web", "url": "https://www.google.com/search?q=" + quote_plus(goal[:200])}])
+
+    if kind == "service":
+        links = live.service_links(goal, intent.service_kind(goal))
+
+    try:
+        raw, elapsed = _call_model(
+            [{"role": "system", "content": system}, {"role": "user", "content": _user_for(goal, history, continuing)}],
+            temperature=TEMPERATURE.get(kind, 0.6), max_tokens=TOKENS.get(kind, 1000))
+    except RateLimited:
+        return _plain_result(BUSY_TEXT, kind, followup=followup, was_error=True)
+    print(f"[timing] {kind} reply took {elapsed:.2f}s")
+
+    text = live.clean_text(raw)
+    # The model sometimes answers in JSON anyway ({"steps":[...]} or {"reply": ...}); take the words out of it.
+    if text.startswith("{"):
+        parsed = _normalize_chat_reply(extract_json(text))
+        if isinstance(parsed, dict) and isinstance(parsed.get("steps"), list):
+            text = " ".join(str(s.get("text", "")) if isinstance(s, dict) else str(s) for s in parsed["steps"]).strip()
+    if not text:
+        return _plain_result(STUCK_TEXT, kind, followup=followup, was_error=True)
+    return _plain_result(text, kind, followup=followup, handoff=live.wants_handoff(raw) or kind == "service", links=links)
+
+
 class RateLimited(Exception):
     """Groq API rate limit encountered."""
 
 
-def _call_model(prompt_or_messages: Any) -> Tuple[str, float]:
+def _call_model(prompt_or_messages: Any, temperature: float = 0.4, max_tokens: int = 700) -> Tuple[str, float]:
     """Invoke the Groq chat completions API with retries on rate limits."""
     if isinstance(prompt_or_messages, list):
         messages = prompt_or_messages
@@ -194,8 +314,8 @@ def _call_model(prompt_or_messages: Any) -> Tuple[str, float]:
             response = client.chat.completions.create(
                 model="openai/gpt-oss-20b",
                 messages=messages,
-                max_tokens=700,
-                temperature=0.4,
+                max_tokens=max_tokens,
+                temperature=temperature,
                 extra_body={"reasoning_effort": "low"},
             )
             break
@@ -229,6 +349,18 @@ def decompose_task(
     """Decompose a goal or answer a question using modular system prompts."""
     completed_steps = completed_steps or []
     history = history or []
+
+    # --- decide what kind of message this is (rules, no AI call) ---
+    # In the middle of a task ("Next step" pressed) nothing changes: the old step logic below handles it.
+    if not completed_steps:
+        route = intent.classify(goal, history, session_note, followup)
+        kind = route["kind"]
+        print(f"[route] kind={kind} domain={route['domain']}")
+        if kind == "followup_steps":
+            followup = True                           # a question about the numbered steps: old follow-up logic
+        elif kind in ("chat", "answer", "live", "service", "hospitals", "clarify"):
+            return _run_plain(kind, goal, route["domain"], language, history, session_note,
+                              continuing=bool(route.get("continue")), followup=bool(followup or route.get("continue")))
 
     system_prompt = build_system_prompt(
         mode="task",
@@ -283,6 +415,10 @@ def decompose_task(
         parsed = _normalize_chat_reply(extract_json(raw_text))
         print(f"[timing] Retry took {elapsed:.2f}s")
 
+    if (parsed is None or "steps" not in parsed) and raw_text.strip() and not raw_text.strip().startswith(("{", "[")):
+        print("[fix] the model answered in plain words instead of JSON - showing its words")
+        return _plain_result(live.clean_text(raw_text), "answer", followup=followup, handoff=live.wants_handoff(raw_text))
+
     if parsed is None or "steps" not in parsed or not isinstance(parsed.get("steps"), list):
         parsed = {
             "steps": [{"step": 1, "text": "Sorry, I got a bit stuck there - could you try asking that again?"}],
@@ -304,7 +440,7 @@ def decompose_task(
                 text = s.strip()
                 break
         if text:
-            return {"steps": [{"step": 1, "text": text}], "is_final": True, "is_chat": True}
+            return _plain_result(text, "chat")
 
     parsed["is_followup"] = bool(followup or parsed.get("followup"))
     if parsed["is_followup"]:

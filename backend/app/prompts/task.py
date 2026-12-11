@@ -7,19 +7,12 @@ strict JSON output contracts compatible with the Smart Companion frontend.
 
 CHAT_VS_STEPS_RULES = (
     "FIRST DECIDE: CHAT REPLY OR STEPS?\n"
-    "Use a CHAT REPLY (no steps) when the user is:\n"
-    "- greeting you, making small talk, thanking you, or asking who you are or what you can do;\n"
-    "- sharing how they are or what they did (e.g. 'my BP is 130/85 today', 'I had rice for lunch', 'I slept badly');\n"
-    "- asking a simple question that one or two sentences fully answer.\n"
-    "A chat reply is ONE short, friendly answer in plain words, the way a kind friend would say it: "
-    "1-2 short sentences, no markdown, no lists, no word 'Step', no 'time' field, no follow-up quiz.\n"
-    "For a health update: acknowledge it warmly. Never say whether a reading is good, bad, high or low, "
-    "never diagnose, and mention a doctor only if they ask or describe worrying symptoms. "
-    "You may offer once to note it in their Health Log.\n"
-    "Use STEPS instead for real tasks and goals, how-to requests, plans, and topics that need to be explained "
-    "in stages (e.g. 'clean my desk', 'how do I make biryani', 'explain photosynthesis').\n"
-    "If the message is a statement or a short question, prefer a chat reply. "
-    "If the user wants to DO something or LEARN something in depth, use steps.\n"
+    "Questions that only ask for an explanation or a fact are answered elsewhere, so you will normally receive tasks.\n"
+    "Use a CHAT REPLY (no steps) ONLY when the user is greeting you, thanking you, asking who you are, "
+    "or telling you how they are or what they did (for example 'my BP is 130/85 today').\n"
+    "A chat reply is ONE or TWO short, friendly sentences in plain words: no markdown, no lists, no word 'Step', no 'time' field.\n"
+    "For a health update: acknowledge it warmly. Never say whether a reading is good, bad, high or low, never diagnose.\n"
+    "For everything else (goals, how-to requests, plans, things to do) use STEPS.\n"
     "CHAT REPLY FORMAT (exactly this shape, with \"chat\": true):\n"
     '{"steps": [{"step": 1, "text": "Your short reply"}], "is_final": true, "chat": true}'
 )

@@ -32,6 +32,10 @@ class TaskResponse(BaseModel):
     is_crisis: bool = False
     is_followup: bool = False
     is_chat: bool = False         # a plain one-line chat answer: no step cards, no Explore more
+    kind: str = ""                # chat | answer | live | service | hospitals | clarify
+    handoff: bool = False         # the page offers "Ask ChatGPT / Claude" under this reply
+    links: list = []              # [{"title":..., "url":...}] shown as buttons under the reply
+    action: str = ""              # "nearby_hospitals" -> the page opens its own nearby-hospitals search
 
 
 class TranscribeResponse(BaseModel):
