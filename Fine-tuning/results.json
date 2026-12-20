@@ -1,0 +1,80 @@
+[
+  {
+    "model": "base model (no tuning)",
+    "n": 23,
+    "valid_json_%": 78.3,
+    "passes_all_rules_%": 13.0,
+    "first_step_<=5min_%": 68.8,
+    "vague_goal_asks_question_%": 0.0,
+    "avg_words_per_step": 6.3,
+    "followups_pass_%": 23.1,
+    "avg_words_per_reply": 63.5,
+    "pass_by_type_%": {
+      "another": 0.0,
+      "clarify": 0.0,
+      "explain": 0.0,
+      "first": 0.0,
+      "next": 0.0,
+      "question": 66.7,
+      "smaller": 0.0,
+      "support": 100.0
+    },
+    "top_problems": [
+      [
+        "step N: too close to a step already shown",
+        14
+      ],
+      [
+        "not valid JSON with a steps list",
+        4
+      ],
+      [
+        "step N: 3 words (want 4 to 22)",
+        4
+      ],
+      [
+        "needs exactly 3 steps, got 1",
+        2
+      ]
+    ]
+  },
+  {
+    "model": "YOUR fine-tuned model",
+    "n": 23,
+    "valid_json_%": 100.0,
+    "passes_all_rules_%": 65.2,
+    "first_step_<=5min_%": 87.5,
+    "vague_goal_asks_question_%": 0.0,
+    "avg_words_per_step": 6.6,
+    "followups_pass_%": 61.5,
+    "avg_words_per_reply": 46,
+    "pass_by_type_%": {
+      "another": 25.0,
+      "clarify": 0.0,
+      "explain": 100.0,
+      "first": 100.0,
+      "next": 0.0,
+      "question": 100.0,
+      "smaller": 33.3,
+      "support": 100.0
+    },
+    "top_problems": [
+      [
+        "step N: too close to a step already shown",
+        5
+      ],
+      [
+        "step N: repeats an earlier step",
+        2
+      ],
+      [
+        "this should be steps, not a chat reply",
+        2
+      ],
+      [
+        "clarify question should offer 2 or 3 easy options (with 'or')",
+        1
+      ]
+    ]
+  }
+]
