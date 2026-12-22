@@ -12,6 +12,9 @@
       var lk = document.createElement('link'); lk.rel = 'stylesheet'; lk.href = base + 'modern.css';
       document.head.appendChild(lk);
     }
+    if (!window.__pfIcons && !document.querySelector('script[src*="pf-icons.js"]')) {   // colourful icons instead of emojis
+      var ic = document.createElement('script'); ic.src = base + 'pf-icons.js'; document.head.appendChild(ic);
+    }
   } catch (e) {}
   var KEY = 'companion_silk';            // localStorage: 'off' turns the effect off (Settings can set this)
   var cv = document.createElement('canvas');

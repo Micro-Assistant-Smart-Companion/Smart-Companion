@@ -18,6 +18,7 @@ sentence-transformers
 opencv-python
 ddgs
 click>=8.4.2,<9
+sqlalchemy
 
 # gTTS (the Hindi/Bengali read-aloud fallback) 
 # janina kno ekhan thke downlaod hocchena , alada kore downlaod kore nis eta , actually may be verson mismatcjh khacche hoitoh bakider sathe

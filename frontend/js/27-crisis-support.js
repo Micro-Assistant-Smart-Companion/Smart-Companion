@@ -3,7 +3,7 @@ const CR_T = {
     title: 'You are not alone',
     body: 'I am really sorry you are going through this. You matter, and you do not have to face it alone. If you are in immediate danger, please call 112 now. You can also talk to a trained counsellor right now, free, at any time of day: call 14416.',
     ask: 'Is there someone you trust who can be with you? You can call them below.',
-    help: 'Call Tele-MANAS 14416 (free, 24 hours)', e112: 'Call 112 (immediate danger)', call: 'Call', msg: 'Message', add: 'Add someone I trust',
+    help: 'Call Tele-MANAS 14416 (free, 24 hours)', e112: 'Call 112 (immediate danger)', call: 'Call', msg: 'WhatsApp', sms: 'SMS', add: 'Add someone I trust',
     safe: 'I am safe, close this', speakKeys: 'Press Enter to call the free helpline. Press Tab to hear other choices.',
     text: 'I am having a really hard time right now. Can you please call me or be with me?'
   },
@@ -11,7 +11,7 @@ const CR_T = {
     title: 'आप अकेले नहीं हैं',
     body: 'मुझे बहुत अफ़सोस है कि आप इससे गुज़र रहे हैं। आप मायने रखते हैं, और आपको इसे अकेले नहीं झेलना है। अगर आप अभी ख़तरे में हैं, तो कृपया तुरंत 112 पर कॉल करें। आप किसी प्रशिक्षित काउंसलर से अभी, मुफ़्त और दिन-रात बात भी कर सकते हैं: 14416 पर कॉल करें।',
     ask: 'क्या कोई भरोसेमंद व्यक्ति है जो आपके साथ रह सके? आप नीचे उन्हें कॉल कर सकते हैं।',
-    help: 'टेली-मानस 14416 पर कॉल करें (मुफ़्त, 24 घंटे)', e112: '112 पर कॉल करें (तुरंत ख़तरा)', call: 'कॉल करें', msg: 'संदेश भेजें', add: 'किसी भरोसेमंद को जोड़ें',
+    help: 'टेली-मानस 14416 पर कॉल करें (मुफ़्त, 24 घंटे)', e112: '112 पर कॉल करें (तुरंत ख़तरा)', call: 'कॉल करें', msg: 'व्हाट्सऐप', sms: 'एसएमएस', add: 'किसी भरोसेमंद को जोड़ें',
     safe: 'मैं सुरक्षित हूँ, बंद करें', speakKeys: 'मुफ़्त हेल्पलाइन पर कॉल करने के लिए एंटर दबाइए। दूसरे विकल्प सुनने के लिए टैब दबाइए।',
     text: 'मेरे लिए अभी बहुत मुश्किल समय है। क्या आप मुझे कॉल कर सकते हैं या मेरे पास आ सकते हैं?'
   },
@@ -19,7 +19,7 @@ const CR_T = {
     title: 'আপনি একা নন',
     body: 'আপনি যে কষ্টের মধ্য দিয়ে যাচ্ছেন তার জন্য আমি সত্যিই দুঃখিত। আপনি গুরুত্বপূর্ণ, এবং আপনাকে একা এটা সইতে হবে না। আপনি এখন বিপদে থাকলে দয়া করে এখনই 112 নম্বরে ফোন করুন। আপনি এখনই একজন প্রশিক্ষিত কাউন্সেলরের সঙ্গে বিনামূল্যে, দিনরাত যেকোনো সময় কথা বলতে পারেন: 14416 নম্বরে ফোন করুন।',
     ask: 'এমন কেউ কি আছেন যাঁকে আপনি বিশ্বাস করেন এবং যিনি আপনার পাশে থাকতে পারেন? নিচে তাঁকে ফোন করতে পারেন।',
-    help: 'টেলি-মানস 14416 নম্বরে ফোন করুন (বিনামূল্যে, ২৪ ঘণ্টা)', e112: '112 নম্বরে ফোন করুন (এখনই বিপদ)', call: 'ফোন করুন', msg: 'মেসেজ পাঠান', add: 'বিশ্বস্ত কাউকে যোগ করুন',
+    help: 'টেলি-মানস 14416 নম্বরে ফোন করুন (বিনামূল্যে, ২৪ ঘণ্টা)', e112: '112 নম্বরে ফোন করুন (এখনই বিপদ)', call: 'ফোন করুন', msg: 'হোয়াটসঅ্যাপ', sms: 'এসএমএস', add: 'বিশ্বস্ত কাউকে যোগ করুন',
     safe: 'আমি নিরাপদ, বন্ধ করুন', speakKeys: 'বিনামূল্যের হেল্পলাইনে ফোন করতে এন্টার চাপুন। অন্য বিকল্প শুনতে ট্যাব চাপুন।',
     text: 'আমার এখন খুব কঠিন সময় যাচ্ছে। আপনি কি আমাকে ফোন করতে বা আমার পাশে থাকতে পারবেন?'
   }
@@ -61,13 +61,15 @@ function showCrisisPanel() {
   if (crOpen) return;
   crOpen = true;
   const T = crT(), back = document.activeElement;
-  let contacts = []; try { contacts = (loadEmergencyContacts() || []).filter(c => c && c.phone).slice(0, 3); } catch (e) {}
+  let contacts = []; try { const seen = {}; contacts = (loadEmergencyContacts() || []).filter(c => { if (!c || !c.phone) return false; const k = crDigits(c.phone).slice(-10); if (seen[k]) return false; seen[k] = 1; return true; }).slice(0, 3); } catch (e) {}
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const btn = 'class="pf-acc-hear" style="text-decoration:none;margin:0 0 8px"';
   const rows = contacts.map(c => {
     const d = crDigits(c.phone), nm = esc(c.name || '');
-    return `<a ${btn} href="tel:${esc(c.phone).replace(/[^\d+]/g, '')}">📞 ${T.call} ${nm}</a>` +
-           (d ? `<a ${btn} href="https://wa.me/${d}?text=${encodeURIComponent(T.text)}" target="_blank" rel="noopener noreferrer">💬 ${T.msg} ${nm}</a>` : '');
+    const tel = esc(c.phone).replace(/[^\d+]/g, '');
+    return `<a ${btn} href="tel:${tel}">📞 ${T.call} ${nm}</a>` +
+           (d ? `<a ${btn} href="https://wa.me/${d}?text=${encodeURIComponent(T.text)}" target="_blank" rel="noopener noreferrer">💬 ${T.msg} ${nm}</a>` : '') +
+           (tel ? `<a ${btn} href="sms:${tel}?&body=${encodeURIComponent(T.text)}">✉️ ${T.sms} ${nm}</a>` : '');
   }).join('');
   const o = document.createElement('div'); o.id = 'crisisOverlay'; o.className = 'pf-acc-overlay';
   o.setAttribute('role', 'alertdialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-labelledby', 'crTitle'); o.setAttribute('aria-describedby', 'crBody');

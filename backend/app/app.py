@@ -8,7 +8,7 @@ import json
 
 load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent / ".env")
  
-from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks
+from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, Request
 from fastapi.responses import StreamingResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 # pyrefly: ignore [missing-import]
@@ -69,6 +69,7 @@ from app.medical_report import extract_medical_report
 from app.medicine_recognition import recognize_medicine_packaging
 from app.resources import get_resources
 from app.sync import router as sync_router
+from app.accounts import router as accounts_router, init_accounts, alert_from_request
 
 app = FastAPI(title="Smart Companion API")
 
@@ -82,6 +83,8 @@ logging.getLogger("uvicorn.access").addFilter(_HideCameraStatus())
 init_db()
 app.include_router(directory_router)
 app.include_router(sync_router)
+init_accounts()
+app.include_router(accounts_router)
 
 CAMERA_URL = os.getenv("CAMERA_URL", "")   # empty = no camera until the user sets one in the app
 camera = IPCameraStream(CAMERA_URL)
@@ -113,13 +116,14 @@ app.add_middleware(
 )
  
 @app.post("/decompose-task", response_model=TaskResponse)
-def decompose(req: TaskRequest):
+def decompose(req: TaskRequest, request: Request, background_tasks: BackgroundTasks):
     lang = req.language if req.language in ("en", "hi", "bn") else "en"
     safe_goal = req.goal
 
     # Thoughts of suicide or self-harm: calm words and helplines, never sent to the AI. (The page checks first
     # as well; this is the safety net.) Looks ONLY at what the user just said.
     if check_crisis(req.goal):
+        alert_from_request(request, "self_harm", background_tasks)
         return {
             "steps": [{"step": 1, "text": CRISIS_TEXT[lang]}],
             "is_final": True,
@@ -130,6 +134,7 @@ def decompose(req: TaskRequest):
 
     # Emergency check looks ONLY at what the user just said, never at the Health Log text.
     if check_emergency(req.goal):
+        alert_from_request(request, "emergency", background_tasks)
         return {
             "steps": [{"step": 1, "text": EMERGENCY_TEXT[lang]}],
             "is_final": True,
