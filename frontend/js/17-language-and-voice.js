@@ -23,7 +23,6 @@ function speechRate() {
 }
 function currentLang() { const code = currentLangCode(); return { code, ...LANGS[code] }; }
 
-// The language picker (injected, so index.html needs no change)
 (function addLangPicker() {
   if (!micBtn || document.getElementById('langPicker')) return;
   const st = document.createElement('style');
@@ -45,7 +44,6 @@ function currentLang() { const code = currentLangCode(); return { code, ...LANGS
   micBtn.parentNode.insertBefore(sel, micBtn);
 })();
 
-// ---- Read aloud: pick the voice from the SCRIPT of the text itself ----
 function detectScript(text) {
   // the danda sign (U+0964, "।") is shared by both scripts, so only look at real letters and digits
   if (/[\u0900-\u0963\u0966-\u097F]/.test(text)) return 'hi';
@@ -88,7 +86,7 @@ async function serverSpeak(text, code) {
     setStatus(`No ${LANGS[code].label} voice is available on this device.`, true);
   }
 }
-
+text = String(text||'').replace(/[\p{Extended_Pictographic}\u200d\ufe0f]/gu,'').replace(/\s{2,}/g,' ');
 // Same name as the old function on purpose: this later declaration replaces it everywhere it is called.
 function speak(text) {
   if (!text || !text.trim()) return;

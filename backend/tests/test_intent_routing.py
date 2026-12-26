@@ -5,7 +5,6 @@ from unittest import mock
 from app import intent, llm, live
 
 CASES = [
-    # message, expected kind
     ("hi", "chat"),
     ("Who are you?", "chat"),
     ("who made you", "chat"),
@@ -31,6 +30,19 @@ CASES = [
     ("nearest pharmacy", "hospitals"),
     ("Explain this concept simply", "clarify"),
     ("write a 3000 word essay on the French revolution", "answer"),
+    # friend mode
+    ("I am a little distressed today", "support"),
+    ("i feel depressed today", "support"),
+    ("cheer me up", "support"),
+    ("I'm bored", "support"),
+    ("suggest some funny movies", "support"),
+    ("mann nahi lag raha aaj", "support"),
+    ("I feel fine", "chat"),
+    ("lets play a quiz game togetehr", "support"),
+    ("i wanna gossip with you", "support"),
+    ("quiz me on movies", "support"),
+    ("tell me something interesting", "support"),
+    ("i feel hopeless, i am a burden", "support"),
 ]
 
 
@@ -39,6 +51,36 @@ class RoutingTable(unittest.TestCase):
         for text, want in CASES:
             with self.subTest(text=text):
                 self.assertEqual(intent.classify(text)["kind"], want)
+
+    def test_friend_mode_keeps_going_over_several_turns(self):
+        low = [{"role": "user", "content": "I am bored"},
+               {"role": "assistant", "content": "Want to try something fun? Singing, scribbling or a short walk?"}]
+        self.assertEqual(intent.classify("I like singing", low)["kind"], "support")
+        mov = [{"role": "user", "content": "suggest some funny movies"},
+               {"role": "assistant", "content": "Try 3 Idiots, Andaz Apna Apna or Chhichhore."}]
+        self.assertEqual(intent.classify("more movies please", mov)["kind"], "support")
+        long = [{"role": "user", "content": "I am a little distressed today"}, {"role": "assistant", "content": "a"},
+                {"role": "user", "content": "i like watching movies"}, {"role": "assistant", "content": "b"},
+                {"role": "user", "content": "comedy movie in english"}, {"role": "assistant", "content": "c"},
+                {"role": "user", "content": "ok thanks"}, {"role": "assistant", "content": "d"}]
+        self.assertEqual(intent.classify("i like dancing", long)["kind"], "support")
+        self.assertEqual(intent.classify("anything you want", [{"role": "user", "content": "lets play a quiz game"},
+                         {"role": "assistant", "content": "Pick a topic?"}])["kind"], "support")
+        # a real question still gets a real answer, even in a friendly chat
+        self.assertEqual(intent.classify("what is a black hole", low)["kind"], "answer")
+
+    def test_a_quiz_game_stays_a_game(self):
+        turns = ["lets play a quiz game together", "zebraa that was easy, level up", "is it peacock?", "niceee",
+                 "we were playing quiz", "let's play, you start, topic is finance", "zebra",
+                 "A fee you pay when buying a stock", "?"]
+        hist = []
+        for u in turns:
+            with self.subTest(text=u):
+                self.assertEqual(intent.classify(u, hist)["kind"], "support")
+            hist += [{"role": "user", "content": u}, {"role": "assistant", "content": "ok"}]
+        # a real question or task in the middle of the game still gets its own kind
+        self.assertEqual(intent.classify("what is a black hole", hist)["kind"], "answer")
+        self.assertEqual(intent.classify("clean my study desk", hist)["kind"], "task")
 
     def test_elaborate_continues_the_last_answer(self):
         hist = [{"role": "user", "content": "what is a blackhole"},

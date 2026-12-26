@@ -92,6 +92,61 @@ _STUDY_WORDS = re.compile(r"\b(exam|exams|study|studying|homework|assignment|syl
                           r"revision|revise|formula|theorem|essay|thesis|viva|semester|marks|lecture|physics|chemistry|biology|maths?|history|geography)\b")
 
 
+# ---------------------------------------------------------------- friend mode (low mood, boredom, "cheer me up", movies, fun)
+_MOOD = re.compile(
+    r"\b(i am|i'm|im|i feel|i felt|feeling|feel|been feeling|today i am|today i feel)\b[^.?!]{0,30}\b(sad|depressed|depressing|down|low|lonely|alone|anxious|"
+    r"anxiety|stressed|overwhelmed|upset|bored|exhausted|hopeless|worthless|unmotivated|demotivated|distressed|miserable|empty|numb|nervous|scared|worried|"
+    r"frustrated|angry|irritated|heartbroken|gloomy|drained|burnt out|burned out|not okay|not ok|not good|not great|so so)\b"
+    r"|\b(bad|rough|terrible|awful|tough|stressful) day\b"
+    r"|\b(cheer me up|cheer up|make me (laugh|smile|happy|feel better)|lift my mood|i need (a )?(break|distraction|company|a friend|someone to talk)|"
+    r"i just want to talk|can we just talk|talk to me)\b"
+    r"|\b(nothing to do|no motivation|lost (my )?motivation|feel like doing nothing)\b"
+    r"|\b(udaas|udas|mann nahi lag raha|man nahi lag raha|bore ho raha|bore ho rahi|akela feel|akeli feel|dukhi|pareshan)\b"
+)
+_SUPPORT_ASK = re.compile(
+    r"\b(suggest|recommend|any|good|best|some|give me|show me)\b[^.?!]{0,20}\b(movies?|films?|series|web ?series|shows?|songs?|music|playlist|jokes?|memes?)\b"
+    r"|\b(fun|cool|interesting|creative|relaxing|calming) (activity|activities|things? to do|ideas?)\b"
+    r"|\b(something|anything) (fun|funny|interesting|relaxing)\b"
+    r"|\b(tell me a joke|make me laugh)\b"
+)
+_PERSONAL = re.compile(r"\b(i|me|my|mine|you|your)\b")
+
+
+_PLAY = re.compile(
+    r"\b(let'?s|lets|can we|wanna|want to|i want to|shall we) (play|chat|talk|gossip)\b"
+    r"|\bplay (a |an |some )?(quiz|game|games|riddles?|trivia|antakshari|word game|guessing game|20 questions|truth or dare)\b"
+    r"|\b(quiz me|ask me (a )?(riddle|question|quiz))\b"
+    r"|\b(gossip|chitchat|chit-chat)\b"
+    r"|\b(chat|talk) (with|to) me\b|\bi just want to (chat|talk)\b|\bkeep me company\b"
+    r"|\btell me (a story|something (interesting|fun|funny))\b"
+    r"|\b(we were|were we) playing\b|\b(back to|continue|resume|keep going with|go on with) (the |our )?(quiz|game|trivia)\b|\bnext (question|round)\b"
+)
+_GAME_Q = re.compile(r"^(what|why|how|explain|define|tell me about|who|when|where|which|can you explain)\b")
+
+
+def in_game(history: Optional[List[dict]]) -> bool:
+    """A quiz or game was started in the last ten turns and no real task came after it."""
+    users = [_clean(str(m.get("content", ""))) for m in (history or []) if isinstance(m, dict) and m.get("role") == "user"][-10:]
+    for i in range(len(users) - 1, -1, -1):
+        if _PLAY.search(users[i]):
+            return not any(_TASK.search(u) and not _PLAY.search(u) for u in users[i + 1:])
+    return False
+
+
+def in_support(history: Optional[List[dict]]) -> bool:
+    """True while a friendly chat is going on. Walk back through the user's turns: a mood message, a fun request or a game
+    means yes; a clear task, live question or real question on the way means the friendly part is over."""
+    if in_game(history):
+        return True
+    users = [_clean(str(m.get("content", ""))) for m in (history or []) if isinstance(m, dict) and m.get("role") == "user"]
+    for u in reversed(users[-12:]):
+        if _MOOD.search(u) or _SUPPORT_ASK.search(u) or _PLAY.search(u):
+            return True
+        if _TASK.search(u) or (_QUESTION_START.match(u) and not _PERSONAL.search(u)):
+            return False
+    return False
+
+
 def domain_of(goal: str, session_note: str = "") -> str:
     """'patient' | 'student' | 'general' - changes the style of the answer, never the safety rules."""
     g, n = _clean(goal), _clean(session_note)
@@ -137,6 +192,10 @@ def classify(goal: str, history: Optional[List[dict]] = None, session_note: str 
 
     # 1. "elaborate", "more", "simpler" after an earlier reply
     if has_prev and len(g.split()) <= 7 and _CONT.match(g):
+        if in_support(history) and not history_has_steps(history):
+            out["kind"] = "support"
+            out["continue"] = True
+            return out
         out["kind"] = "followup_steps" if history_has_steps(history) else "answer"
         out["continue"] = True
         return out
@@ -154,6 +213,14 @@ def classify(goal: str, history: Optional[List[dict]] = None, session_note: str 
 
     words = len(g.split())
 
+    # 3b. a move in a running game ("zebra", "is it peacock?", "a fee you pay when buying a stock") is never a live-facts or
+    #     hospital question, so this check comes before them
+    if (has_prev and in_game(history) and words <= 10 and not _GAME_Q.match(g) and not _TASK.search(g)
+            and not _LIVE_TIMEWORD.search(g) and not _HOSPITAL.search(g) and not _SERVICE.search(g)):
+        out["kind"] = "support"
+        out["continue"] = True
+        return out
+
     # 4. hospitals / clinics near me  (before "service", so "doctor near me" opens the panel)
     if _HOSPITAL.search(g) and (_NEAR.search(g) or re.search(r"\b(find|show|search|locate|where)\b", g)) and not _SERVICE.search(g):
         out["kind"] = "hospitals"
@@ -170,6 +237,16 @@ def classify(goal: str, history: Optional[List[dict]] = None, session_note: str 
         return out
     if _QUESTION_START.match(g) and _LIVE_TIMEWORD.search(g) and _LIVE_NOUN.search(g) and not _TASK.search(g):
         out["kind"] = "live"
+        return out
+
+    # 6b. friend mode: low mood, boredom, "cheer me up", movies or songs, and the chat that follows
+    if _MOOD.search(g) or _SUPPORT_ASK.search(g) or _PLAY.search(g):
+        out["kind"] = "support"
+        return out
+    if (has_prev and in_support(history) and words <= 30 and not _TASK.search(g)
+            and not (_QUESTION_START.match(g) and not _PERSONAL.search(g))):
+        out["kind"] = "support"
+        out["continue"] = True
         return out
 
     # 7. chat

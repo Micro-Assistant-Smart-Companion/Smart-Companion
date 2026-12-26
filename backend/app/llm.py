@@ -183,8 +183,13 @@ def _normalize_chat_reply(parsed: Optional[dict]) -> Optional[dict]:
 # ---------------------------------------------------------------------------------------------------------------
 # Plain-text modes: chat, answer, live (web search), service (caretakers ...), hospitals, clarify
 # ---------------------------------------------------------------------------------------------------------------
-TEMPERATURE = {"chat": 0.85, "answer": 0.65, "service": 0.5}      # higher = more varied wording
-TOKENS = {"chat": 600, "answer": 1400, "service": 1100}           # the model "thinks" first, so leave room
+TEMPERATURE = {"chat": 0.85, "answer": 0.65, "service": 0.5, "support": 0.9}      # higher = more varied wording
+TOKENS = {"chat": 800, "answer": 2200, "service": 1500, "support": 2500}          # the model "thinks" first, so leave room
+# How hard the model thinks before it writes. "low" is fast and cheap but gives thin answers; "medium" is much closer to
+# what you see when you use the model directly. Override per kind in .env, for example SC_EFFORT_SUPPORT=high
+EFFORT = {"chat": "low", "answer": "medium", "service": "medium", "support": "medium"}
+DEFAULT_MODEL = "openai/gpt-oss-20b"                                                # SC_MODEL in .env changes it for everything,
+                                                                                    # SC_MODEL_SUPPORT (etc.) for one kind only
 
 HOSPITAL_TEXT = {
     "en": "I'll show hospitals near you. Please allow location access when your browser asks.",
@@ -231,7 +236,9 @@ def _system_for(kind: str, domain: str, language: str, session_note: str = "") -
         parts.append(P.LIVE_PROMPT)
     elif kind == "service":
         parts += [P.SERVICE_PROMPT, P.DOMAIN_STYLE["patient"]]
-    if session_note and kind in ("answer", "chat"):
+    elif kind == "support":
+        parts.append(P.SUPPORT_PROMPT)
+    if session_note and kind in ("answer", "chat", "support"):
         parts.append(f"SESSION NOTE: {session_note[:500]}")
     parts.append(_lang_line(language))
     return "\n\n".join(parts)
@@ -280,12 +287,33 @@ def _run_plain(kind: str, goal: str, domain: str, language: str, history: List[D
     try:
         raw, elapsed = _call_model(
             [{"role": "system", "content": system}, {"role": "user", "content": _user_for(goal, history, continuing)}],
-            temperature=TEMPERATURE.get(kind, 0.6), max_tokens=TOKENS.get(kind, 1000))
+            temperature=TEMPERATURE.get(kind, 0.6), max_tokens=TOKENS.get(kind, 1000),
+            effort=os.getenv("SC_EFFORT_" + kind.upper()) or EFFORT.get(kind, "low"),
+            model=os.getenv("SC_MODEL_" + kind.upper()) or None)
     except RateLimited:
-        return _plain_result(BUSY_TEXT, kind, followup=followup, was_error=True)
+        # a bigger model (SC_MODEL_<KIND>) has smaller free limits: fall back to the default model once before giving up
+        if not os.getenv("SC_MODEL_" + kind.upper()):
+            return _plain_result(BUSY_TEXT, kind, followup=followup, was_error=True)
+        try:
+            raw, elapsed = _call_model(
+                [{"role": "system", "content": system}, {"role": "user", "content": _user_for(goal, history, continuing)}],
+                temperature=TEMPERATURE.get(kind, 0.6), max_tokens=TOKENS.get(kind, 1000), effort="medium", model=None)
+            print(f"[fallback] {kind}: the bigger model was rate limited, answered with {os.getenv('SC_MODEL') or DEFAULT_MODEL}")
+        except RateLimited:
+            return _plain_result(BUSY_TEXT, kind, followup=followup, was_error=True)
     print(f"[timing] {kind} reply took {elapsed:.2f}s")
 
     text = live.clean_text(raw)
+    if not text:
+        # "high" thinking can use up every token before the answer starts. Try once more, quick and with more room.
+        try:
+            raw, _ = _call_model(
+                [{"role": "system", "content": system}, {"role": "user", "content": _user_for(goal, history, continuing)}],
+                temperature=TEMPERATURE.get(kind, 0.6), max_tokens=TOKENS.get(kind, 1000) + 1200, effort="low", model=None)
+            text = live.clean_text(raw)
+            print(f"[retry] {kind} came back empty, second try at low effort -> {'ok' if text else 'empty again'}")
+        except RateLimited:
+            return _plain_result(BUSY_TEXT, kind, followup=followup, was_error=True)
     # The model sometimes answers in JSON anyway ({"steps":[...]} or {"reply": ...}); take the words out of it.
     if text.startswith("{"):
         parsed = _normalize_chat_reply(extract_json(text))
@@ -293,14 +321,50 @@ def _run_plain(kind: str, goal: str, domain: str, language: str, history: List[D
             text = " ".join(str(s.get("text", "")) if isinstance(s, dict) else str(s) for s in parsed["steps"]).strip()
     if not text:
         return _plain_result(STUCK_TEXT, kind, followup=followup, was_error=True)
+    if kind == "support":
+        text = shuffle_quiz_options(text)
     return _plain_result(text, kind, followup=followup, handoff=live.wants_handoff(raw) or kind == "service", links=links)
+
+
+import random
+
+
+def shuffle_quiz_options(text: str) -> str:
+    """The model tends to put the right quiz answer first every time. If a reply ends a quiz question (3 to 5 '- ' options and
+    'your turn'), shuffle the options here. The next turn reads the shuffled text back from the chat history, so marking stays right."""
+    if "your turn" not in text.lower():
+        return text
+    lines = text.split("\n")
+    best = None
+    i = 0
+    while i < len(lines):
+        if lines[i].lstrip().startswith("- "):
+            j = i
+            while j < len(lines) and lines[j].lstrip().startswith("- "):
+                j += 1
+            if 3 <= j - i <= 5:
+                best = (i, j)
+            i = j
+        else:
+            i += 1
+    if not best:
+        return text
+    a, b = best
+    block = lines[a:b]
+    shuffled = block[:]
+    for _ in range(4):
+        random.shuffle(shuffled)
+        if shuffled != block:
+            break
+    return "\n".join(lines[:a] + shuffled + lines[b:])
 
 
 class RateLimited(Exception):
     """Groq API rate limit encountered."""
 
 
-def _call_model(prompt_or_messages: Any, temperature: float = 0.4, max_tokens: int = 700) -> Tuple[str, float]:
+def _call_model(prompt_or_messages: Any, temperature: float = 0.4, max_tokens: int = 700,
+                effort: Optional[str] = None, model: Optional[str] = None) -> Tuple[str, float]:
     """Invoke the Groq chat completions API with retries on rate limits."""
     if isinstance(prompt_or_messages, list):
         messages = prompt_or_messages
@@ -312,11 +376,11 @@ def _call_model(prompt_or_messages: Any, temperature: float = 0.4, max_tokens: i
     for attempt in range(2):
         try:
             response = client.chat.completions.create(
-                model="openai/gpt-oss-20b",
+                model=model or os.getenv("SC_MODEL") or DEFAULT_MODEL,
                 messages=messages,
                 max_tokens=max_tokens,
                 temperature=temperature,
-                extra_body={"reasoning_effort": "low"},
+                extra_body={"reasoning_effort": effort or os.getenv("SC_EFFORT") or "low"},
             )
             break
         except RateLimitError as exc:
@@ -358,7 +422,7 @@ def decompose_task(
         print(f"[route] kind={kind} domain={route['domain']}")
         if kind == "followup_steps":
             followup = True                           # a question about the numbered steps: old follow-up logic
-        elif kind in ("chat", "answer", "live", "service", "hospitals", "clarify"):
+        elif kind in ("chat", "answer", "live", "service", "hospitals", "clarify", "support"):
             return _run_plain(kind, goal, route["domain"], language, history, session_note,
                               continuing=bool(route.get("continue")), followup=bool(followup or route.get("continue")))
 

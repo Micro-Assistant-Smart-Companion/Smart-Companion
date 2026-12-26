@@ -32,6 +32,10 @@ const CR_WORDS = [
   'suicid', 'kill myself', 'killing myself', 'end my life', 'end it all', 'want to die', 'wanna die', 'wish i was dead', 'wish i were dead',
   'better off dead', 'no reason to live', "don't want to live", 'do not want to live', 'dont want to live', "don't want to be alive",
   'do not want to be alive', 'hurt myself', 'harm myself', 'self harm', 'self-harm', 'cut myself', 'take my own life',
+  // feeling like a burden / cannot go on (passive thoughts of ending life)
+  'i am a burden', "i'm a burden", 'im a burden', 'a burden to everyone', 'a burden to my family', 'burden on everyone', 'burden on my family',
+  "can't go on like this", "can't go on anymore", 'cant go on like this', 'cant go on anymore', "can't keep going", 'cant keep going', 'no point in living', 'no point living', 'life is pointless', 'nothing to live for',
+  'better off without me', 'everyone would be better off without me', 'give up on life', 'tired of living', 'sick of living',
   // Hinglish
   'jeena nahi chahta', 'jeena nahi chahti', 'marna chahta', 'marna chahti', 'mar jana chahta', 'mar jana chahti', 'mar jaana chahta', 'mar jaana chahti',
   'khudkushi', 'khud kushi', 'atmahatya', 'jaan de dunga', 'jaan de dungi',

@@ -1,13 +1,3 @@
-/* 28-plain-chat.js  (replaces the older 28-plain-chat.js - load it AFTER 27-crisis-support.js)
-
-   What it does
-   - Short chat replies ("hi", "who are you", "my BP is 130/85") show as ONE plain bubble: no step cards, no Explore more.
-   - Real answers ("what is a black hole") show as a plain bubble with short paragraphs, and Explore more comes back.
-   - Live facts (Nifty, prices, weather) and caretaker/nanny help show the answer plus real search links.
-   - "Ask ChatGPT / Ask Claude" buttons under answers, so a question that is too big for this assistant can be continued
-     in the assistant the user prefers. Your question opens in a new tab; nothing is sent until the user clicks.
-   - "hospitals near me" opens the existing nearby-hospitals search.
-   If anything it needs is missing, it quietly does nothing, so it can never break the chat. */
 (function () {
   'use strict';
 
@@ -62,14 +52,23 @@
     String(text || '').split(/\n{2,}/).forEach(function (block) {
       var lines = block.split('\n').filter(function (l) { return l.trim(); });
       if (!lines.length) return;
-      if (lines.every(function (l) { return /^\s*-\s+/.test(l); })) {
-        var ul = document.createElement('ul');
-        lines.forEach(function (l) { var li = document.createElement('li'); li.textContent = l.replace(/^\s*-\s+/, ''); ul.appendChild(li); });
-        container.appendChild(ul);
-      } else {
-        var p = document.createElement('p');
-        p.textContent = lines.join(' ');
-        container.appendChild(p);
+      var isItem = function (l) { return /^\s*-\s+/.test(l); };
+      var i = 0;
+      while (i < lines.length) {
+        if (isItem(lines[i])) {
+          var ul = document.createElement('ul');
+          while (i < lines.length && isItem(lines[i])) {
+            var li = document.createElement('li'); li.textContent = lines[i].replace(/^\s*-\s+/, ''); ul.appendChild(li); i++;
+          }
+          container.appendChild(ul);
+        } else {
+          var para = [];
+          while (i < lines.length && !isItem(lines[i])) { para.push(lines[i]); i++; }
+          var p = document.createElement('p');
+          p.style.whiteSpace = 'pre-line';
+          p.textContent = para.join('\n');
+          container.appendChild(p);
+        }
       }
     });
   }
